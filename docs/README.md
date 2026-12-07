@@ -19,9 +19,12 @@ on every push to `main` that changes `docs/`:
 **https://itriedcoding.github.io/Blooming/**
 
 The repository's **Settings → Pages → Build and deployment → Source** must be
-set to **GitHub Actions**. The workflow's `configure-pages` step enables this
-on the first run when the token has `pages: write` permission; if your
-organization blocks that, set the source manually and re-run the workflow.
+set to **GitHub Actions** once. The automatic `GITHUB_TOKEN` cannot create a
+Pages site (the `enablement` option only works with a personal access token or
+a GitHub App holding `administration:write` and `pages:write`), so this is a
+one-time owner action. After it is set, every push to `main` that changes
+`docs/` deploys automatically, or run the `Docs` workflow manually from the
+Actions tab.
 
 Every link and asset reference is relative, so the project subpath
 (`/Blooming/`) works without configuration. `.nojekyll` is included to skip

@@ -32,9 +32,6 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
-        with:
-          # Enables Pages with the "GitHub Actions" source on the first run.
-          enablement: true
 
       - name: Upload static documentation
         uses: actions/upload-pages-artifact@v3
