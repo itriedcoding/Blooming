@@ -72,7 +72,7 @@
     </div>
 
     <h2 id="windows">Does it run on Windows or macOS nodes?</h2>
-    <p>The panel runs anywhere Rust binaries run, including inside a container, but nodes require Linux: cgroups v2, namespaces and the Docker Engine socket. Debian and Ubuntu are the supported and tested distributions.</p>
+    <p>The panel runs anywhere Rust binaries run, including inside a container, but nodes require Linux: cgroups v2, namespaces and the Docker Engine socket. The supported node distributions are Ubuntu 24.04 LTS (Docker 24.0.7) and Debian 12; Ubuntu 22.04 is also supported.</p>
 
     <h2 id="docker-in-docker">Can the daemon run inside Docker?</h2>
     <p>Not recommended and not supported. It would require mounting the host Docker socket into a container, which grants effective root on the node and weakens isolation. Install the daemon on the host; the panel can be containerised.</p>

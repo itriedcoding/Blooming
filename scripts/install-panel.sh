@@ -144,11 +144,21 @@ build_from_source() {
     curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal >/dev/null
     export PATH="/root/.cargo/bin:${PATH}"
   fi
-  if ! command -v npm >/dev/null 2>&1; then
-    apt-get install -y -qq nodejs npm >/dev/null
+  local node_major=0
+  if command -v node >/dev/null 2>&1; then
+    node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
   fi
-  NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
-  [[ "$NODE_MAJOR" -ge 20 ]] || die "Node.js 20+ is required to build the frontend; install it or use a release build"
+  if [[ "$node_major" -lt 20 ]]; then
+    log "Installing Node.js 22 from NodeSource (Ubuntu 24.04 ships Node.js 18)"
+    curl -fsSL https://deb.nodesource.com/setup_22.x -o /tmp/nodesource_setup.sh \
+      || die "could not download the NodeSource setup script"
+    bash /tmp/nodesource_setup.sh >/dev/null
+    rm -f /tmp/nodesource_setup.sh
+    apt-get install -y -qq nodejs >/dev/null
+    node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+  fi
+  [[ "$node_major" -ge 20 ]] || die "Node.js 20+ is required to build the frontend (found ${node_major})"
+  command -v npm >/dev/null || die "npm is required to build the frontend"
   ( cd "$REPO_ROOT" && cargo build --release -p ferrite-panel )
   install -m 0755 "$REPO_ROOT/target/release/ferrite-panel" /usr/local/bin/ferrite-panel
   ( cd "$REPO_ROOT" && npm --prefix panel/frontend ci && npm --prefix panel/frontend run build )

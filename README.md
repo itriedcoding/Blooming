@@ -92,7 +92,18 @@ More detail: [architecture](docs/architecture.md) · [docs site](docs/index.html
 
 ## Quick start
 
+Ferrite targets **Ubuntu 24.04 LTS** (PostgreSQL 16, Redis 7, Docker 24.0.7, Nginx 1.24) and **Debian 12**; CI runs on Ubuntu 24.04. Ubuntu 22.04 is also supported by the installers.
+
 ### Panel with Docker Compose
+
+On Ubuntu 24.04, install Docker and the Compose plugin first (the distribution ships them as separate packages):
+
+```bash
+sudo apt-get update
+sudo apt-get install -y docker.io docker-compose-v2 git curl openssl
+sudo systemctl enable --now docker
+docker compose version
+```
 
 ```bash
 git clone https://github.com/itriedcoding/Blooming.git ferrite
@@ -111,7 +122,7 @@ The stack runs PostgreSQL 16, Redis 7 and the panel, and refuses to start withou
 
 ### Node daemon
 
-Create a node in **Admin → Nodes**, then run the installer on the node host (Debian 12 / Ubuntu 22.04+):
+Create a node in **Admin → Nodes**, then run the installer on the node host (Ubuntu 24.04 LTS / Debian 12):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/install-daemon.sh \
@@ -122,9 +133,11 @@ sudo bash install-daemon.sh \
   --token frn_...
 ```
 
-The installer creates `/etc/ferrite/config.toml` (mode `0600`), a self-signed TLS certificate, the SFTP endpoint on `:2022` and a systemd unit. Paste the printed SHA-256 fingerprint into the node record so the panel pins it.
+The installer creates `/etc/ferrite/config.toml` (mode `0600`), a self-signed TLS certificate, the SFTP endpoint on `:2022` and a systemd unit. Paste the printed SHA-256 fingerprint into the node record so the panel pins it. It installs Docker from the distribution when Docker is missing (24.0.7 on Ubuntu 24.04).
 
 ### Panel on a host
+
+Ubuntu 24.04 provisions PostgreSQL 16 and Redis 7 through the installer, which also configures Nginx 1.24 when `--domain` is set. Hosts that only ship Node.js 18 get Node.js 22 from NodeSource automatically for the source build.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/install-panel.sh \
@@ -136,7 +149,20 @@ The installer provisions PostgreSQL and Redis, writes `/etc/ferrite/panel.env`, 
 
 ### From source
 
-Requirements: Rust 1.82+, Node 20+, PostgreSQL 14+.
+Requirements: Rust 1.82+, Node.js 20+ (22 recommended; Ubuntu 24.04 ships 18), PostgreSQL 14+.
+
+On Ubuntu 24.04 LTS:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y build-essential pkg-config libssl-dev git curl ca-certificates postgresql redis-server
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+source "$HOME/.cargo/env"
+node --version   # v22.x
+cargo --version
+```
 
 ```bash
 git clone https://github.com/itriedcoding/Blooming.git ferrite

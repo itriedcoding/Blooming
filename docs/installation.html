@@ -74,12 +74,17 @@
     </div>
 
     <h2 id="requirements">Requirements</h2>
+    <div class="callout">
+      <div class="callout-title">Target platform: Ubuntu 24.04 LTS</div>
+      <p>Ubuntu 24.04 ships PostgreSQL 16, Redis 7, Docker 24.0.7 and Nginx 1.24. The panel installer provisions the database and cache; the node installer installs Docker when it is missing. Debian 12 and Ubuntu 22.04 use the same commands.</p>
+    </div>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Role</th><th>Minimum</th><th>Recommended</th><th>Notes</th></tr></thead>
         <tbody>
-          <tr><td>Panel host</td><td>1 vCPU, 1 GB RAM, 10 GB disk</td><td>2 vCPU, 2 GB RAM, 20 GB SSD</td><td>PostgreSQL 14+, Redis 7 (optional but recommended)</td></tr>
-          <tr><td>Node host</td><td>2 vCPU, 2 GB RAM</td><td>per workload</td><td>Docker 24+, cgroups v2, 64-bit Linux</td></tr>
+          <tr><td>Panel host</td><td>1 vCPU, 1 GB RAM, 10 GB disk</td><td>2 vCPU, 2 GB RAM, 20 GB SSD</td><td>Ubuntu 24.04 LTS / Debian 12; PostgreSQL 16 and Redis 7 on 24.04</td></tr>
+          <tr><td>Node host</td><td>2 vCPU, 2 GB RAM</td><td>per workload</td><td>Ubuntu 24.04 LTS / Debian 12; Docker 24.0.7, cgroups v2, 64-bit Linux</td></tr>
+          <tr><td>Source build</td><td>2 vCPU, 2 GB RAM</td><td>4 vCPU, 4 GB RAM</td><td>Rust 1.82+, Node.js 22, build-essential, pkg-config, libssl-dev</td></tr>
           <tr><td>Ports (panel)</td><td colspan="2">3000 (internal), 443 via reverse proxy</td><td>22 for administration</td></tr>
           <tr><td>Ports (node)</td><td colspan="2">8443 (daemon TLS), 2022 (SFTP), game ports</td><td>Panel must reach 8443; players reach game ports</td></tr>
         </tbody>
@@ -87,11 +92,13 @@
     </div>
     <div class="callout warn">
       <div class="callout-title">cgroups v2</div>
-      <p>Ferrite reads container limits from the Docker API and expects cgroups v2. Verify with <code>stat -fc %T /sys/fs/cgroup</code>; the answer must be <code>cgroup2fs</code>. On Debian 11 add <code>systemd.unified_cgroup_hierarchy=1</code> to the kernel command line and reboot.</p>
+      <p>Ferrite reads container limits from the Docker API and expects cgroups v2. Verify with <code>stat -fc %T /sys/fs/cgroup</code>; the answer must be <code>cgroup2fs</code>. Ubuntu 24.04 and Debian 12 use cgroup2fs by default; if an upgraded host still uses cgroup v1, add <code>systemd.unified_cgroup_hierarchy=1</code> to the kernel command line and reboot.</p>
     </div>
 
     <h2 id="panel">Panel installation</h2>
+    <p><strong>Ubuntu 24.04 LTS:</strong> the distribution packages PostgreSQL 16 and Redis 7, which the installer provisions and enables. It also installs Nginx 1.24 when <code>--domain</code> is used, and adds Node.js 22 from NodeSource when it has to compile the frontend.</p>
     <p>The installer prepares PostgreSQL and Redis, creates a system user, writes <code>/etc/ferrite/panel.env</code>, installs the binary, enables the systemd unit and applies migrations on first start.</p>
+    <p class="small muted">When no release asset is published, the installer builds from source automatically. Allow 2 GB RAM or swap for that build; it takes a few minutes.</p>
     <ol class="steps">
       <li><strong>Run the installer as root</strong>
         <div class="code" data-lang="bash"><pre><code>curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/install-panel.sh \
@@ -127,6 +134,11 @@ journalctl -u ferrite-panel -n 50 --no-pager</code></pre></div>
     </div>
 
     <h2 id="node">Node installation</h2>
+    <p><strong>Ubuntu 24.04 LTS:</strong> Docker 24.0.7 is packaged as <code>docker.io</code>. The installer installs and enables it when Docker is missing. To prepare the host yourself:</p>
+    <div class="code" data-lang="bash"><pre><code>sudo apt-get update
+sudo apt-get install -y docker.io
+sudo systemctl enable --now docker
+docker version --format '{{.Server.Version}}'</code></pre></div>
     <p>The node installer needs a node UUID and daemon token from <strong>Admin → Nodes</strong>. The token is shown once; the panel stores only its hash and an encrypted copy for outbound requests.</p>
     <div class="code" data-lang="bash"><pre><code>curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/install-daemon.sh \
   -o install-daemon.sh
@@ -152,7 +164,13 @@ ufw allow 25565/udp</code></pre></div>
 
     <h2 id="docker">Docker deployment</h2>
     <p>The repository ships a compose file for a self-contained panel host. The node daemon is installed on the host because it needs the Docker socket; do not run it in a container.</p>
-    <div class="code" data-lang="bash"><pre><code>git clone https://github.com/itriedcoding/Blooming.git ferrite
+    <p><strong>Ubuntu 24.04 LTS:</strong> Docker Engine and the Compose plugin are separate packages. Install both before starting the stack.</p>
+    <div class="code" data-lang="bash"><pre><code>sudo apt-get update
+sudo apt-get install -y docker.io docker-compose-v2 git curl openssl
+sudo systemctl enable --now docker
+docker compose version
+
+git clone https://github.com/itriedcoding/Blooming.git ferrite
 cd ferrite
 
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
@@ -171,6 +189,8 @@ docker compose -f deploy/docker-compose.yml logs -f panel</code></pre></div>
     <p>The panel serves the API, WebSocket upgrades and the compiled SPA on one port. Proxy everything to <code>127.0.0.1:3000</code> and keep the upload limit unlimited; file uploads are streamed.</p>
 
     <h3>Nginx</h3>
+    <p>On Ubuntu 24.04, install Nginx and Certbot from the distribution:</p>
+    <div class="code" data-lang="bash"><pre><code>sudo apt-get install -y nginx certbot python3-certbot-nginx</code></pre></div>
     <div class="code" data-lang="nginx"><pre><code>server {
     listen 443 ssl http2;
     server_name panel.example.com;
@@ -205,7 +225,20 @@ docker compose -f deploy/docker-compose.yml logs -f panel</code></pre></div>
     <p>The complete example configs live in <code>deploy/nginx/ferrite.conf</code> and <code>deploy/caddy/Caddyfile</code>.</p>
 
     <h2 id="from-source">Building from source</h2>
-    <p>Rust 1.82+ and Node 20+ are required. The workspace builds two binaries.</p>
+    <p>Rust 1.82+ and Node.js 20+ are required; Node.js 22 is recommended. <strong>Ubuntu 24.04 ships Node.js 18</strong>, so add NodeSource before building. The workspace builds two binaries.</p>
+    <p>Install the Ubuntu 24.04 LTS toolchain:</p>
+    <div class="code" data-lang="bash"><pre><code>sudo apt-get update
+sudo apt-get install -y build-essential pkg-config libssl-dev git curl ca-certificates postgresql redis-server
+
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+source "$HOME/.cargo/env"
+
+node --version   # v22.x
+cargo --version  # 1.82+</code></pre></div>
+    <p>Then clone and build:</p>
     <div class="code" data-lang="bash"><pre><code>git clone https://github.com/itriedcoding/Blooming.git ferrite
 cd ferrite
 
@@ -242,6 +275,20 @@ sudo bash scripts/restore.sh /mnt/backups/ferrite-2026-12-07T12-00-00</code></pr
     <p>Confirm the connection string and that PostgreSQL is listening. The schema uses PostgreSQL's built-in <code>gen_random_uuid()</code> (PostgreSQL 13+), so no extensions are required; the database user must own the database so migrations can run.</p>
     <div class="code" data-lang="bash"><pre><code>journalctl -u ferrite-panel -n 100 --no-pager
 sudo -u postgres psql -d ferrite -c "select count(*) from users;"</code></pre></div>
+
+    <h3>The source build stops on Node.js 18</h3>
+    <p>Ubuntu 24.04's <code>nodejs</code> package is version 18, below the required 20. Install Node.js 22 from NodeSource and rerun the build:</p>
+    <div class="code" data-lang="bash"><pre><code>curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+node --version</code></pre></div>
+
+    <h3>docker compose is not available</h3>
+    <p>Ubuntu's Docker package does not include the Compose plugin. Install it separately:</p>
+    <div class="code" data-lang="bash"><pre><code>sudo apt-get install -y docker-compose-v2
+docker compose version</code></pre></div>
+
+    <h3>The installer builds from source</h3>
+    <p>Until a release asset exists, the panel installer compiles the panel and frontend instead of downloading a binary. That is expected: ensure the host has Rust, Node.js 20+ and 2 GB of RAM or swap. The Docker image avoids the build entirely.</p>
 
     <h3>A node shows offline</h3>
     <ul>

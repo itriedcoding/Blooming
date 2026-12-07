@@ -1,8 +1,8 @@
 # Ferrite scripts
 
-Operational scripts for Debian 12+ and Ubuntu 22.04/24.04. Run them as root.
-Every script is idempotent unless it says otherwise, and every file it writes
-containing a credential is created with mode `0600`.
+Operational scripts for **Ubuntu 24.04 LTS** (primary target), Ubuntu 22.04 and Debian 12.
+Run them as root. Every script is idempotent unless it says otherwise, and every
+file it writes containing a credential is created with mode `0600`.
 
 | Script | Purpose |
 | --- | --- |
@@ -12,6 +12,18 @@ containing a credential is created with mode `0600`.
 | `backup.sh` | Dump PostgreSQL and archive `/etc/ferrite` and node backup archives |
 | `restore.sh` | Restore a backup directory (prompts before replacing the database) |
 | `healthcheck.sh` | Verify panel, database, Redis, daemon TLS/API and disk headroom |
+
+## Ubuntu 24.04 notes
+
+- `install-panel.sh` provisions PostgreSQL 16 and Redis 7 from the distribution.
+- Ubuntu ships Node.js 18. When a source build is needed, `install-panel.sh` and
+  `upgrade.sh --panel --from-source` add the NodeSource 22 repository and install
+  Node.js 22 automatically.
+- `install-daemon.sh` installs Docker 24.0.7 from `docker.io`. The Compose plugin
+  is a separate package (`docker-compose-v2`) and is only needed for the Docker
+  panel deployment, not for the daemon.
+- No release assets are published yet, so installers fall back to building from
+  source. Budget 2 GB RAM or swap for the panel build.
 
 ## Install
 

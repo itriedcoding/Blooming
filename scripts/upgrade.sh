@@ -73,8 +73,26 @@ rollback() {
   if [[ -f "/usr/local/bin/${component}.bak-${STAMP}" ]]; then
     warn "rolling back ${component}"
     install -m 0755 "/usr/local/bin/${component}.bak-${STAMP}" "/usr/local/bin/${component}"
-    systemctl restart "${component#ferrite-}" >/dev/null 2>&1 || true
+    systemctl restart "$component" >/dev/null 2>&1 || true
   fi
+}
+
+ensure_nodejs() {
+  local node_major=0
+  if command -v node >/dev/null 2>&1; then
+    node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+  fi
+  if [[ "$node_major" -lt 20 ]]; then
+    log "Installing Node.js 22 from NodeSource"
+    curl -fsSL https://deb.nodesource.com/setup_22.x -o /tmp/nodesource_setup.sh \
+      || die "could not download the NodeSource setup script"
+    bash /tmp/nodesource_setup.sh >/dev/null
+    rm -f /tmp/nodesource_setup.sh
+    apt-get install -y -qq nodejs >/dev/null
+    node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+  fi
+  [[ "$node_major" -ge 20 ]] || die "Node.js 20+ is required to build the frontend (found ${node_major})"
+  command -v npm >/dev/null || die "npm is required to build the frontend"
 }
 
 upgrade_panel() {
@@ -85,6 +103,7 @@ upgrade_panel() {
     [[ -n "$REPO_ROOT" ]] || die "--from-source needs a checkout"
     export PATH="/root/.cargo/bin:${PATH}"
     ( cd "$REPO_ROOT" && cargo build --release -p ferrite-panel )
+    ensure_nodejs
     ( cd "$REPO_ROOT" && npm --prefix panel/frontend ci && npm --prefix panel/frontend run build )
     install -m 0755 "$REPO_ROOT/target/release/ferrite-panel" /usr/local/bin/ferrite-panel.new
     rm -rf /opt/ferrite/frontend.new && mkdir -p /opt/ferrite/frontend.new

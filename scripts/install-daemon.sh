@@ -84,9 +84,16 @@ else
 fi
 docker info >/dev/null 2>&1 || die "Docker is not running; start docker.service and retry"
 
+DOCKER_VERSION="$(docker version --format '{{.Server.Version}}' 2>/dev/null || true)"
+DOCKER_MAJOR="${DOCKER_VERSION%%.*}"
+if [[ "$DOCKER_MAJOR" =~ ^[0-9]+$ ]] && (( DOCKER_MAJOR < 24 )); then
+  warn "Docker ${DOCKER_VERSION} detected; Docker 24+ is recommended (Ubuntu 24.04 ships 24.0.7)."
+fi
+
 CGROUP_TYPE="$(stat -fc %T /sys/fs/cgroup 2>/dev/null || echo unknown)"
 if [[ "$CGROUP_TYPE" != "cgroup2fs" ]]; then
-  warn "cgroups v2 not detected (found ${CGROUP_TYPE}). On Debian 11 add"
+  warn "cgroups v2 not detected (found ${CGROUP_TYPE}). Ubuntu 24.04 and Debian 12"
+  warn "use cgroup2fs by default; if this host was upgraded, add"
   warn "  systemd.unified_cgroup_hierarchy=1"
   warn "to the kernel command line and reboot. Resource accounting will be degraded."
 fi
