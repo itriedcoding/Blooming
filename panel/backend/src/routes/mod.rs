@@ -46,7 +46,9 @@ pub fn router(state: AppState) -> Router {
 
     if let Some(dir) = state.cfg.frontend_dir.clone() {
         let index = dir.join("index.html");
-        app = app.fallback_service(ServeDir::new(dir).not_found_service(ServeFile::new(index)));
+        // `fallback` preserves the fallback response status (200), unlike
+        // `not_found_service`, which would turn client-side routes into 404s.
+        app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
     } else {
         app = app.route(
             "/",
