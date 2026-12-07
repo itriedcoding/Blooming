@@ -289,7 +289,7 @@ The full route reference is in the [API documentation](docs/api.html). Server We
 
 ## Documentation
 
-The site is deployed to GitHub Pages from the static files in [`docs/`](docs/) by [`pages.yml`](.github/workflows/pages.yml): **https://itriedcoding.github.io/Blooming/**. Repository owners must enable **Settings → Pages → Source: GitHub Actions** once before the first deployment.
+The site is live at **https://itriedcoding.github.io/Blooming/**, deployed from the static files in [`docs/`](docs/) by [`pages.yml`](.github/workflows/pages.yml). Forks must enable **Settings → Pages → Source: GitHub Actions** once before their first deployment.
 
 - [Introduction](https://itriedcoding.github.io/Blooming/)
 - [Installation](https://itriedcoding.github.io/Blooming/installation.html)
