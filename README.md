@@ -8,6 +8,9 @@ Ferrite manages Docker game servers across one or many nodes. The panel owns use
 [![License: MIT](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.82%2B-white.svg)](rust-toolchain.toml)
 [![Node](https://img.shields.io/badge/node-20%2B-white.svg)](panel/frontend/package.json)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-white.svg)](https://itriedcoding.github.io/Blooming/)
+
+**Documentation:** [itriedcoding.github.io/Blooming](https://itriedcoding.github.io/Blooming/)
 
 ![Ferrite dashboard](docs/assets/screenshots/dashboard.png)
 
@@ -286,13 +289,16 @@ The full route reference is in the [API documentation](docs/api.html). Server We
 
 ## Documentation
 
-- [Introduction](docs/index.html)
-- [Installation](docs/installation.html)
-- [Architecture](docs/architecture.html)
-- [Egg compatibility](docs/eggs.html)
-- [Daemon](docs/daemon.html)
-- [API reference](docs/api.html)
-- [FAQ](docs/faq.html)
+The site is published with GitHub Pages from the static files in [`docs/`](docs/) by [`pages.yml`](.github/workflows/pages.yml): **https://itriedcoding.github.io/Blooming/**.
+
+- [Introduction](https://itriedcoding.github.io/Blooming/)
+- [Installation](https://itriedcoding.github.io/Blooming/installation.html)
+- [Architecture](https://itriedcoding.github.io/Blooming/architecture.html)
+- [Egg compatibility](https://itriedcoding.github.io/Blooming/eggs.html)
+- [Daemon](https://itriedcoding.github.io/Blooming/daemon.html)
+- [API reference](https://itriedcoding.github.io/Blooming/api.html)
+- [FAQ](https://itriedcoding.github.io/Blooming/faq.html)
+- Source architecture notes: [`docs/architecture.md`](docs/architecture.md)
 
 ## Limitations
 
