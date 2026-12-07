@@ -1,0 +1,25 @@
+# Ferrite panel with automatic HTTPS.
+# Install as /etc/caddy/Caddyfile and reload: systemctl reload caddy
+# Caddy obtains and renews certificates automatically.
+
+panel.example.com {
+	encode zstd gzip
+
+	# Streamed uploads and console sockets need long-lived, unbuffered traffic.
+	reverse_proxy 127.0.0.1:3000 {
+		flush_interval -1
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+			dial_timeout 10s
+		}
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+}

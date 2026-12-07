@@ -1,0 +1,28 @@
+# Rust
+/target
+**/target
+*.rs.bk
+
+# Node
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+panel/frontend/vite.config.js
+panel/frontend/vite.config.d.ts
+
+# Environment and local data
+.env
+.env.local
+*.local
+/data
+/backups
+*.log
+!.github/
+
+# Tooling
+.DS_Store
+.idea/
+.vscode/
+*.swp
+coverage/

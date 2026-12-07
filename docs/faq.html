@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ — Ferrite</title>
+<meta name="description" content="Frequently asked questions about Ferrite, Pterodactyl compatibility, eggs, security and operations.">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+</head>
+<body data-page="faq">
+<header class="site-header">
+  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <div class="header-search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
+  </div>
+  <div class="header-links">
+    <a href="installation.html">Install</a>
+    <a href="api.html">API</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub</a>
+  </div>
+  <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+</header>
+
+<div class="sidebar-overlay"></div>
+<aside class="sidebar" aria-label="Documentation navigation">
+  <div class="sidebar-search"><input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation"></div>
+  <div class="sidebar-group" data-group="start">
+    <div class="sidebar-title">Getting started</div>
+    <a href="index.html" data-nav="index">Introduction</a>
+    <a href="installation.html" data-nav="installation">Installation</a>
+    <a href="faq.html" data-nav="faq">FAQ</a>
+  </div>
+  <div class="sidebar-group" data-group="platform">
+    <div class="sidebar-title">Platform</div>
+    <a href="architecture.html" data-nav="architecture">Architecture</a>
+    <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
+    <a href="daemon.html" data-nav="daemon">Daemon</a>
+    <a href="api.html" data-nav="api">API reference</a>
+  </div>
+  <div class="sidebar-group" data-group="resources">
+    <div class="sidebar-title">Resources</div>
+    <a href="architecture.html#performance">Performance budget</a>
+    <a href="installation.html#troubleshooting">Troubleshooting</a>
+    <a href="installation.html#backups">Backup &amp; restore</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
+  </div>
+  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+</aside>
+
+<main class="shell">
+  <div class="content">
+    <div class="breadcrumbs"><a href="index.html">Docs</a><span class="sep">/</span><span>Getting started</span><span class="sep">/</span><span>FAQ</span></div>
+    <div class="eyebrow"><span class="dot"></span>Direct answers</div>
+    <h1>Frequently asked questions</h1>
+    <p class="lead">Short answers to the questions that decide whether Ferrite fits your deployment.</p>
+
+    <h2 id="pterodactyl">Is this a Pterodactyl fork?</h2>
+    <p>No. Ferrite is an independent implementation in Rust. It deliberately keeps the same architecture — central panel, node daemon, egg format — because that shape is proven, but it shares no code with Pterodactyl or Wings and does not use its database schema.</p>
+
+    <h2 id="migrate">Can I migrate an existing Pterodactyl install?</h2>
+    <p>Eggs migrate directly: import their JSON files and the runtime contract is preserved. Users, servers and backups do not have an automatic importer yet. The practical migration is to import your egg collection, create nodes, and recreate servers while moving worlds and data with the file manager or SFTP.</p>
+
+    <h2 id="eggs">Which games are supported?</h2>
+    <p>There is no supported-game list. Any egg that follows the Pterodactyl schema can be imported and deployed: Minecraft and proxies, FiveM, Discord bots, Node.js and Python services, databases, voice servers, and custom Docker applications. If an egg imports and its Docker image exists, Ferrite can provision it.</p>
+    <div class="callout">
+      <div class="callout-title">The honest limit</div>
+      <p>Compatibility depends on the image and the install script, not on Ferrite. An egg whose referenced image has been deleted from a registry will fail to install, exactly as it would on Pterodactyl.</p>
+    </div>
+
+    <h2 id="windows">Does it run on Windows or macOS nodes?</h2>
+    <p>The panel runs anywhere Rust binaries run, including inside a container, but nodes require Linux: cgroups v2, namespaces and the Docker Engine socket. Debian and Ubuntu are the supported and tested distributions.</p>
+
+    <h2 id="docker-in-docker">Can the daemon run inside Docker?</h2>
+    <p>Not recommended and not supported. It would require mounting the host Docker socket into a container, which grants effective root on the node and weakens isolation. Install the daemon on the host; the panel can be containerised.</p>
+
+    <h2 id="memory">How much memory does it actually use?</h2>
+    <p>The performance target is under 50 MB resident for an idle daemon and under 60 MB for the panel. Those are targets enforced by architecture: no per-server polling, no database in the daemon, streams opened only while a console is open. Measure on your hardware with <code>ps -o rss</code>; actual numbers depend on the allocator and the number of open consoles.</p>
+
+    <h2 id="security">Is running untrusted eggs safe?</h2>
+    <p>Eggs are validated and their scripts run only inside a container with no host privileges, a dropped capability set, a PID limit and a single bind mount. That is meaningful isolation, but it is not a security boundary against a determined attacker who controls the Docker image. Treat third-party eggs like any third-party software: review before use, and prefer images you build or trust.</p>
+
+    <h2 id="backups">Where are backups stored?</h2>
+    <p>On the node under <code>/var/lib/ferrite/backups/&lt;server-uuid&gt;/&lt;backup-uuid&gt;.tar.gz</code>, with a SHA-256 checksum reported to the panel. Download them from the panel, copy them off-node with SFTP, or include the directory in your infrastructure backups. Ferrite does not upload backups to object storage.</p>
+
+    <h2 id="scaling">How many nodes can one panel manage?</h2>
+    <p>There is no hardcoded node limit. The panel's work per node is proportional to open dashboards and console sockets, not to the number of servers. A single panel comfortably manages dozens of nodes; the database and the panel host are the practical limits.</p>
+
+    <h2 id="redis">Is Redis required?</h2>
+    <p>Redis is used for shared caching, rate limits and queue wakeups. If it is unavailable the panel falls back to an in-process cache and a PostgreSQL-backed job queue, so a single-node install still works. For multiple panel replicas, Redis is required so rate limits and caches are shared.</p>
+
+    <h2 id="api">Is there an API?</h2>
+    <p>Yes. Session cookies authenticate the web UI, and API keys authenticate scripts with <code>Authorization: Bearer &lt;identifier&gt;.&lt;secret&gt;</code>. The full surface is documented in the <a href="api.html">API reference</a>, including server control, files, backups, eggs and node management.</p>
+
+    <h2 id="license">What is the license?</h2>
+    <p>MIT. Use it, modify it, run it commercially. The bundled egg fixtures keep their original authorship and are used only for compatibility testing.</p>
+
+    <h2 id="support">Where do I report a bug?</h2>
+    <p>Open an issue on the <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub repository</a> with the panel version, daemon version, distribution and the relevant journal lines. For install failures include the full install log from the server page.</p>
+
+    <nav class="pager">
+      <a href="installation.html"><span class="dir">Previous</span><span class="name">Installation</span></a>
+      <a class="next" href="architecture.html"><span class="dir">Next</span><span class="name">Architecture</span></a>
+    </nav>
+
+    <footer class="site-footer">
+      <span>© 2026 Ferrite Contributors</span>
+      <span>MIT licensed</span>
+      <span class="spacer"></span>
+      <a href="index.html">Docs</a>
+      <a href="api.html">API</a>
+      <a href="eggs.html">Eggs</a>
+    </footer>
+  </div>
+</main>
+<script src="assets/app.js"></script>
+</body>
+</html>

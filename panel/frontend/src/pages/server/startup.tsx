@@ -1,0 +1,256 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Info, Save } from "lucide-react";
+import { toast } from "sonner";
+import { api, ApiError } from "@/lib/api";
+import type { ServerVariable } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { ErrorNotice, LoadingTable, Spinner } from "@/components/common";
+import { useServer } from "./layout";
+
+function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : "Unable to update startup.";
+}
+
+function isRequired(variable: ServerVariable): boolean {
+  return variable.rules.split("|").some((rule) => rule.trim() === "required");
+}
+
+function isPassword(variable: ServerVariable): boolean {
+  return variable.rules.includes("password") || variable.field_type === "password";
+}
+
+function isNumeric(variable: ServerVariable): boolean {
+  return (
+    variable.field_type === "number" ||
+    /\b(integer|numeric)\b/.test(variable.rules)
+  );
+}
+
+export default function StartupPage() {
+  const { server, can } = useServer();
+  const uuid = server.uuid;
+  const queryClient = useQueryClient();
+  const editable = can("startup.update");
+
+  const startup = useQuery({
+    queryKey: ["startup", uuid],
+    queryFn: async () => (await api.client.startup(uuid)).data,
+    enabled: Boolean(uuid),
+  });
+
+  const [environment, setEnvironment] = useState<Record<string, string>>({});
+  const [image, setImage] = useState("");
+
+  useEffect(() => {
+    if (!startup.data) return;
+    const values: Record<string, string> = {};
+    for (const variable of startup.data.variables) {
+      values[variable.env_variable] = variable.value;
+    }
+    setEnvironment(values);
+    setImage(startup.data.image);
+  }, [startup.data]);
+
+  const save = useMutation({
+    mutationFn: () => {
+      if (!startup.data) throw new Error("Startup data is not loaded");
+      const payload: Record<string, string> = {};
+      for (const variable of startup.data.variables) {
+        if (variable.user_editable) {
+          payload[variable.env_variable] = environment[variable.env_variable] ?? "";
+        }
+      }
+      return api.client.updateStartup(uuid, { environment: payload, image });
+    },
+    onSuccess: (result) => {
+      toast.success("Startup configuration saved");
+      if (result.meta.node_sync !== "ok") {
+        toast.warning("Saved, but the node did not acknowledge the change yet");
+      }
+      void queryClient.invalidateQueries({ queryKey: ["startup", uuid] });
+      void queryClient.invalidateQueries({ queryKey: ["server", uuid] });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  if (startup.isLoading) {
+    return (
+      <Card>
+        <LoadingTable rows={5} columns={2} />
+      </Card>
+    );
+  }
+
+  if (startup.isError || !startup.data) {
+    return <ErrorNotice message={startup.error instanceof ApiError ? startup.error.message : "Startup data could not be loaded."} />;
+  }
+
+  const data = startup.data;
+  const images = Object.entries(data.docker_images ?? {});
+  const variables = data.variables;
+  const requiredMissing = variables.filter(
+    (variable) =>
+      variable.user_editable &&
+      isRequired(variable) &&
+      !(environment[variable.env_variable] ?? "").trim(),
+  );
+  const readOnly = variables.filter((variable) => !variable.user_editable);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-medium text-neutral-100">Startup configuration</h2>
+          <p className="mt-0.5 text-xs text-neutral-500">
+            Runtime image and egg variables used to render the launch command.
+          </p>
+        </div>
+        {editable ? (
+          <Button
+            size="sm"
+            disabled={save.isPending || requiredMissing.length > 0}
+            onClick={() => save.mutate()}
+          >
+            {save.isPending ? <Spinner /> : <Save className="h-3.5 w-3.5" />}
+            Save changes
+          </Button>
+        ) : (
+          <Badge variant="outline">Read only</Badge>
+        )}
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Runtime</CardTitle>
+          <CardDescription>The docker image and rendered launch command.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>Docker image</Label>
+            {images.length > 0 ? (
+              <Select value={image} onValueChange={setImage} disabled={!editable}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select an image" />
+                </SelectTrigger>
+                <SelectContent>
+                  {images.map(([label, value]) => (
+                    <SelectItem key={`${label}-${value}`} value={value}>
+                      <span className="flex items-center gap-2">
+                        <span>{label}</span>
+                        <span className="font-mono text-[10px] text-neutral-600">{value}</span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                  {images.every(([, value]) => value !== image) && image ? (
+                    <SelectItem value={image}>{image}</SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="rounded border border-neutral-800 bg-neutral-950 px-3 py-2 font-mono text-xs text-neutral-400">
+                {image || "No image configured"}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Rendered startup command</Label>
+            <pre className="overflow-x-auto rounded border border-neutral-800 bg-black/50 p-3 font-mono text-[11px] leading-relaxed text-neutral-300">
+              {data.startup}
+            </pre>
+            <p className="flex items-center gap-1.5 text-[10px] text-neutral-600">
+              <Info className="h-3 w-3" />
+              The command updates after saving. Restart the server to apply the new image or variables.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Variables</CardTitle>
+          <CardDescription>
+            {variables.length} variable{variables.length === 1 ? "" : "s"} exposed by {data.egg.name}.
+            Required fields are marked.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {variables.length === 0 ? (
+            <p className="py-4 text-center text-xs text-neutral-600">This egg has no viewable variables.</p>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {variables.map((variable) => {
+                const value = environment[variable.env_variable] ?? "";
+                const fieldId = `var-${variable.env_variable}`;
+                return (
+                  <div key={variable.env_variable} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor={fieldId} className="normal-case tracking-normal text-neutral-300">
+                        {variable.name || variable.env_variable}
+                        {isRequired(variable) ? <span className="ml-1 text-red-400">*</span> : null}
+                      </Label>
+                      <code className="text-[9px] text-neutral-700">{variable.env_variable}</code>
+                    </div>
+                    {variable.user_editable ? (
+                      <Input
+                        id={fieldId}
+                        type={isPassword(variable) ? "password" : isNumeric(variable) ? "number" : "text"}
+                        value={value}
+                        onChange={(event) =>
+                          setEnvironment((current) => ({
+                            ...current,
+                            [variable.env_variable]: event.target.value,
+                          }))
+                        }
+                        disabled={!editable}
+                        className="font-mono text-xs"
+                        autoComplete="off"
+                      />
+                    ) : (
+                      <div className="rounded border border-neutral-900 bg-neutral-950/60 px-3 py-2 font-mono text-[11px] text-neutral-500">
+                        {value || "(empty)"}
+                      </div>
+                    )}
+                    {variable.description ? (
+                      <p className="text-[10px] leading-relaxed text-neutral-600">{variable.description}</p>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {requiredMissing.length > 0 ? (
+            <p className="text-[11px] text-amber-400">
+              Required variables are empty: {requiredMissing.map((variable) => variable.env_variable).join(", ")}
+            </p>
+          ) : null}
+
+          {readOnly.length > 0 ? (
+            <p className="text-[10px] text-neutral-600">
+              {readOnly.length} variable{readOnly.length === 1 ? " is" : "s are"} managed by the
+              administrator and shown read-only.
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <div className="rounded border border-neutral-900 bg-neutral-950/40 px-3 py-2 text-[10.5px] leading-relaxed text-neutral-600">
+        Values are validated against the egg rules. If a required variable is empty the panel refuses
+        the save instead of writing an unrenderable startup command.
+      </div>
+    </div>
+  );
+}

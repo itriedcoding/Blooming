@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture — Ferrite</title>
+<meta name="description" content="How Ferrite separates desired state in the panel from container lifecycle in the Rust daemon.">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+</head>
+<body data-page="architecture">
+<header class="site-header">
+  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <div class="header-search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
+  </div>
+  <div class="header-links">
+    <a href="installation.html">Install</a>
+    <a href="api.html">API</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub</a>
+  </div>
+  <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+</header>
+
+<div class="sidebar-overlay"></div>
+<aside class="sidebar" aria-label="Documentation navigation">
+  <div class="sidebar-search"><input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation"></div>
+  <div class="sidebar-group" data-group="start">
+    <div class="sidebar-title">Getting started</div>
+    <a href="index.html" data-nav="index">Introduction</a>
+    <a href="installation.html" data-nav="installation">Installation</a>
+    <a href="faq.html" data-nav="faq">FAQ</a>
+  </div>
+  <div class="sidebar-group" data-group="platform">
+    <div class="sidebar-title">Platform</div>
+    <a href="architecture.html" data-nav="architecture">Architecture</a>
+    <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
+    <a href="daemon.html" data-nav="daemon">Daemon</a>
+    <a href="api.html" data-nav="api">API reference</a>
+  </div>
+  <div class="sidebar-group" data-group="resources">
+    <div class="sidebar-title">Resources</div>
+    <a href="architecture.html#performance">Performance budget</a>
+    <a href="installation.html#troubleshooting">Troubleshooting</a>
+    <a href="installation.html#backups">Backup &amp; restore</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
+  </div>
+  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+</aside>
+
+<main class="shell">
+  <div class="content">
+    <div class="breadcrumbs"><a href="index.html">Docs</a><span class="sep">/</span><span>Platform</span><span class="sep">/</span><span>Architecture</span></div>
+    <div class="eyebrow"><span class="dot"></span>Control plane and node runtime</div>
+    <h1>Architecture</h1>
+    <p class="lead">
+      A central panel owns all state. A stateless daemon owns containers. Everything between them is
+      declarative: the panel publishes desired state, the daemon reconciles it, and status flows back
+      over authenticated callbacks and WebSockets.
+    </p>
+
+    <figure class="diagram">
+      <svg viewBox="0 0 860 300" role="img" aria-label="Ferrite component diagram">
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 0 L10 5 L0 10 z" fill="#5a5a5a"/>
+          </marker>
+        </defs>
+        <rect x="18" y="82" width="168" height="130" rx="6" fill="#0d0d0d" stroke="#2a2a2a"/>
+        <text x="36" y="110" fill="#f2f2f3" font-family="monospace" font-size="13">Browser</text>
+        <text x="36" y="132" fill="#7d7d83" font-family="monospace" font-size="10">React · Vite</text>
+        <text x="36" y="150" fill="#7d7d83" font-family="monospace" font-size="10">xterm.js · TanStack</text>
+        <text x="36" y="180" fill="#5c5c61" font-family="monospace" font-size="9.5">cookie session</text>
+        <text x="36" y="196" fill="#5c5c61" font-family="monospace" font-size="9.5">or API token</text>
+
+        <rect x="278" y="52" width="230" height="196" rx="6" fill="#0d0d0d" stroke="#343434"/>
+        <text x="298" y="80" fill="#f2f2f3" font-family="monospace" font-size="13">ferrite-panel :3000</text>
+        <text x="298" y="104" fill="#8b8b90" font-family="monospace" font-size="10">REST · WebSocket · SPA</text>
+        <text x="298" y="122" fill="#8b8b90" font-family="monospace" font-size="10">RBAC · sessions · API keys</text>
+        <text x="298" y="140" fill="#8b8b90" font-family="monospace" font-size="10">egg parser · desired state</text>
+        <text x="298" y="158" fill="#8b8b90" font-family="monospace" font-size="10">job worker · scheduler</text>
+        <text x="298" y="190" fill="#6f6f75" font-family="monospace" font-size="9.5">PostgreSQL 14+</text>
+        <text x="298" y="206" fill="#6f6f75" font-family="monospace" font-size="9.5">Redis (cache, rate limits)</text>
+        <text x="298" y="230" fill="#4f4f54" font-family="monospace" font-size="9">migrations applied on boot</text>
+
+        <rect x="614" y="44" width="226" height="126" rx="6" fill="#0d0d0d" stroke="#2a2a2a"/>
+        <text x="634" y="72" fill="#f2f2f3" font-family="monospace" font-size="13">ferrite-daemon :8443</text>
+        <text x="634" y="96" fill="#8b8b90" font-family="monospace" font-size="10">Docker Engine API</text>
+        <text x="634" y="114" fill="#8b8b90" font-family="monospace" font-size="10">files · backups · SFTP :2022</text>
+        <text x="634" y="132" fill="#8b8b90" font-family="monospace" font-size="10">install + config engine</text>
+        <text x="634" y="154" fill="#6f6f75" font-family="monospace" font-size="9.5">stateless · no database</text>
+
+        <rect x="614" y="204" width="226" height="76" rx="6" fill="#0b0b0b" stroke="#232323"/>
+        <text x="634" y="231" fill="#d9d9de" font-family="monospace" font-size="12">cgroups v2 containers</text>
+        <text x="634" y="251" fill="#7d7d83" font-family="monospace" font-size="10">limits · namespaces · volumes</text>
+        <text x="634" y="268" fill="#7d7d83" font-family="monospace" font-size="10">no-new-privileges</text>
+
+        <line x1="186" y1="136" x2="272" y2="136" stroke="#5a5a5a" stroke-width="1.2" marker-end="url(#a2)"/>
+        <line x1="272" y1="166" x2="186" y2="166" stroke="#3d3d3d" stroke-width="1.2" marker-end="url(#a2)"/>
+        <text x="192" y="126" fill="#6c6c72" font-family="monospace" font-size="9">HTTPS + WS</text>
+
+        <line x1="508" y1="118" x2="608" y2="98" stroke="#5a5a5a" stroke-width="1.2" marker-end="url(#a2)"/>
+        <line x1="608" y1="130" x2="508" y2="152" stroke="#3d3d3d" stroke-width="1.2" marker-end="url(#a2)"/>
+        <text x="522" y="88" fill="#6c6c72" font-family="monospace" font-size="9">desired state</text>
+        <text x="518" y="172" fill="#6c6c72" font-family="monospace" font-size="9">status + logs</text>
+
+        <line x1="727" y1="170" x2="727" y2="200" stroke="#5a5a5a" stroke-width="1.2" marker-end="url(#a2)"/>
+      </svg>
+      <figcaption>Panel and daemon never share a database. Docker access is local to the node.</figcaption>
+    </figure>
+
+    <h2 id="rules">Design rules</h2>
+    <div class="grid cols-2">
+      <div class="card"><h3>Desired state, not commands</h3><p>Node sync pushes the complete set of server definitions. The daemon reconciles: directories, environment, containers, ports. Missing servers are stopped and removed.</p></div>
+      <div class="card"><h3>Stateless daemon</h3><p>The daemon keeps only reconstructable state — container IDs, install logs, cached disk usage. Everything else is behind the panel API.</p></div>
+      <div class="card"><h3>No polling per server</h3><p>Console and statistics share one Docker stream per open socket. The dashboard makes one aggregated stats call per node, cached three seconds.</p></div>
+      <div class="card"><h3>Eggs are data</h3><p>New game support is a JSON import, never a code change. The typed egg fields are derived from raw JSON, and raw wins on export.</p></div>
+    </div>
+
+    <h2 id="layout">Repository layout</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Path</th><th>Responsibility</th></tr></thead>
+        <tbody>
+          <tr><td><code>panel/backend</code></td><td>Axum control plane: REST, WebSockets, eggs, job worker, scheduler, migrations</td></tr>
+          <tr><td><code>panel/frontend</code></td><td>React/Vite SPA built to static assets served by the panel</td></tr>
+          <tr><td><code>daemon</code></td><td>Docker runtime, cgroup-aware stats, file API, backups, installations, SFTP</td></tr>
+          <tr><td><code>docs</code></td><td>This static documentation site</td></tr>
+          <tr><td><code>deploy</code></td><td>systemd units, Nginx/Caddy examples, Docker compose</td></tr>
+          <tr><td><code>scripts</code></td><td>Install, upgrade, backup, restore and health scripts</td></tr>
+          <tr><td><code>tests/fixtures</code></td><td>Real Pterodactyl egg JSON consumed by compatibility tests</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="data-model">Data model</h2>
+    <div class="code" data-lang="text"><pre><code>users ──&lt; sessions, api_keys, servers (owner), server_subusers
+nodes ──&lt; allocations ──1 servers
+egg_categories / egg_collections ──&lt; eggs ──&lt; servers
+servers ──&lt; server_variables, server_activities, backups, schedules ──&lt; schedule_tasks
+servers ──1 primary allocation, allocations.server_id for secondaries
+jobs, audit_logs, settings</code></pre></div>
+    <p>Three invariants prevent the classic allocation bugs:</p>
+    <ul>
+      <li><code>allocations(node_id, ip, port)</code> and <code>servers.allocation_id</code> are both unique, so two servers can never claim one port.</li>
+      <li>Deleting a node with servers is restricted; servers must be transferred or deleted first.</li>
+      <li>Deleting an egg with servers is restricted; the egg cannot orphan a running deployment.</li>
+    </ul>
+    <p>Every egg keeps its original JSON in <code>raw</code> and a normalized <code>content_hash</code>. Imports compare hashes to detect duplicate eggs, and exports are generated from <code>raw</code>, so fields Ferrite does not model still round-trip. See <a href="eggs.html">egg compatibility</a>.</p>
+
+    <h2 id="contract">Panel and daemon contract</h2>
+    <p>All daemon routes live under <code>/api</code> and require <code>Authorization: Bearer &lt;node-token&gt;</code>. The panel publishes a <code>ServerConfig</code> with image, startup command, environment, limits, allocations and the runtime portion of the egg. The daemon replies with container state and reports install and backup results to <code>/api/remote/*</code> on the panel.</p>
+    <p>Errors on both sides use one envelope:</p>
+    <div class="code" data-lang="json"><pre><code>{
+  "errors": [
+    { "code": "NotFound", "status": "404", "detail": "server not found" }
+  ]
+}</code></pre></div>
+    <p>The full method-by-method reference is in the <a href="api.html">API documentation</a>.</p>
+
+    <h2 id="sync">Reconciliation</h2>
+    <ol class="steps">
+      <li><strong>Panel enqueues a job</strong><p>Create, reinstall, transfer and backup actions insert a row in <code>jobs</code>. The worker claims with <code>SELECT … FOR UPDATE SKIP LOCKED</code> and a 15-minute reaper returns stuck jobs to pending.</p></li>
+      <li><strong>Sync desired state</strong><p>The worker builds every <code>ServerConfig</code> for the node and posts <code>/api/servers/sync</code>. The daemon creates volumes and containers, or recreates containers when image, limits, ports or environment changed.</p></li>
+      <li><strong>Run the action</strong><p>Install, start, stop, backup or transfer. Progress is written to PostgreSQL, so a panel restart does not lose it.</p></li>
+      <li><strong>Report back</strong><p>Daemon callbacks update status, install logs and backup checksums. The frontend receives the result through TanStack Query invalidation or its console socket.</p></li>
+    </ol>
+
+    <h2 id="security">Security model</h2>
+    <table>
+      <thead><tr><th>Layer</th><th>Control</th></tr></thead>
+      <tbody>
+        <tr><td>Passwords</td><td>Argon2id, opaque session tokens stored as SHA-256, revocable per device</td></tr>
+        <tr><td>API</td><td><code>identifier.secret</code> bearer keys, hash at rest, user-scoped permissions</td></tr>
+        <tr><td>Authorization</td><td>root admin, panel admin, server owner, subuser permission set</td></tr>
+        <tr><td>CSRF</td><td>SameSite=Strict cookie, JSON-only mutations, Origin check, WebSocket Origin validation</td></tr>
+        <tr><td>Node transport</td><td>TLS with SHA-256 certificate pinning; tokens encrypted at rest with the panel key</td></tr>
+        <tr><td>Containers</td><td>No privileged mode, no-new-privileges, dropped capabilities, PID and memory limits, one bind mount</td></tr>
+        <tr><td>Untrusted eggs</td><td>Schema validation on the panel, scripts only executed inside an isolated container, path confinement on all file operations</td></tr>
+      </tbody>
+    </table>
+    <div class="callout danger">
+      <div class="callout-title">Docker socket</div>
+      <p>Only the daemon process touches <code>/var/run/docker.sock</code>. It is never proxied, never mounted into a container, and never reachable over the network. The panel has no Docker client at all.</p>
+    </div>
+
+    <h2 id="performance">Performance budget</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Component</th><th>Idle target</th><th>Mechanism</th></tr></thead>
+        <tbody>
+          <tr><td><code>ferrite-panel</code></td><td>&lt; 60 MB RSS</td><td>Single process, pooled PostgreSQL, no ORM, 8 MiB JSON body cap</td></tr>
+          <tr><td><code>ferrite-daemon</code></td><td>&lt; 50 MB RSS</td><td>No background task per idle server; streams opened on demand and ref-counted</td></tr>
+          <tr><td>Frontend</td><td>&lt; 450 KB gzip initial</td><td>Route-level code splitting, no component framework runtime</td></tr>
+          <tr><td>Dashboard refresh</td><td>1 request / 3 s</td><td>Per-node aggregation cached in Redis, not per-server polling</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Statistics aggregation is deliberately lazy: the daemon issues one-shot Docker stats calls with a one second timeout and a cached disk figure, so a hung container cannot stall the whole node.</p>
+
+    <h2 id="failure">Failure behaviour</h2>
+    <div class="grid cols-2">
+      <div class="card"><h3>Panel unreachable</h3><p>Containers keep running. The daemon retries callbacks with exponential backoff from 5 seconds to 5 minutes and reports once connectivity returns.</p></div>
+      <div class="card"><h3>Daemon unreachable</h3><p>The panel marks the node offline, leaves desired state in PostgreSQL, and re-syncs the whole node when it recovers.</p></div>
+      <div class="card"><h3>Install fails</h3><p>The server stays in <code>installing</code> with <code>install_status=failed</code> and the complete log, available for inspection and reinstall.</p></div>
+      <div class="card"><h3>Worker crashes</h3><p>Claimed jobs older than 15 minutes return to <code>pending</code>; work is idempotent by design.</p></div>
+    </div>
+
+    <nav class="pager">
+      <a href="installation.html"><span class="dir">Previous</span><span class="name">Installation</span></a>
+      <a class="next" href="eggs.html"><span class="dir">Next</span><span class="name">Egg compatibility</span></a>
+    </nav>
+
+    <footer class="site-footer">
+      <span>© 2026 Ferrite Contributors</span>
+      <span>MIT licensed</span>
+      <span class="spacer"></span>
+      <a href="index.html">Docs</a>
+      <a href="api.html">API</a>
+      <a href="faq.html">FAQ</a>
+    </footer>
+  </div>
+</main>
+<script src="assets/app.js"></script>
+</body>
+</html>

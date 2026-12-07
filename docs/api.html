@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API reference — Ferrite</title>
+<meta name="description" content="Ferrite REST API: authentication, client, admin and daemon endpoints, errors, rate limits and WebSockets.">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+</head>
+<body data-page="api">
+<header class="site-header">
+  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <div class="header-search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
+  </div>
+  <div class="header-links">
+    <a href="installation.html">Install</a>
+    <a href="api.html">API</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub</a>
+  </div>
+  <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+</header>
+
+<div class="sidebar-overlay"></div>
+<aside class="sidebar" aria-label="Documentation navigation">
+  <div class="sidebar-search"><input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation"></div>
+  <div class="sidebar-group" data-group="start">
+    <div class="sidebar-title">Getting started</div>
+    <a href="index.html" data-nav="index">Introduction</a>
+    <a href="installation.html" data-nav="installation">Installation</a>
+    <a href="faq.html" data-nav="faq">FAQ</a>
+  </div>
+  <div class="sidebar-group" data-group="platform">
+    <div class="sidebar-title">Platform</div>
+    <a href="architecture.html" data-nav="architecture">Architecture</a>
+    <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
+    <a href="daemon.html" data-nav="daemon">Daemon</a>
+    <a href="api.html" data-nav="api">API reference</a>
+  </div>
+  <div class="sidebar-group" data-group="resources">
+    <div class="sidebar-title">Resources</div>
+    <a href="architecture.html#performance">Performance budget</a>
+    <a href="installation.html#troubleshooting">Troubleshooting</a>
+    <a href="installation.html#backups">Backup &amp; restore</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
+  </div>
+  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+</aside>
+
+<main class="shell">
+  <div class="content wide">
+    <div class="breadcrumbs"><a href="index.html">Docs</a><span class="sep">/</span><span>Platform</span><span class="sep">/</span><span>API reference</span></div>
+    <div class="eyebrow"><span class="dot"></span>REST · WebSocket · Bearer keys</div>
+    <h1>API reference</h1>
+    <p class="lead">
+      Everything the web interface does goes through the same documented API. Use a session cookie
+      from a browser login, or an API key for automation. Daemons authenticate to the panel with
+      their node token and expose their own API for the panel.
+    </p>
+
+    <div class="toc">
+      <div class="toc-title">On this page</div>
+      <ul>
+        <li><a href="#conventions">Conventions</a></li>
+        <li><a href="#auth">Authentication</a></li>
+        <li><a href="#errors">Errors and rate limits</a></li>
+        <li><a href="#account">Account and keys</a></li>
+        <li><a href="#client">Client servers</a></li>
+        <li><a href="#power">Power and console</a></li>
+        <li><a href="#files">File manager</a></li>
+        <li><a href="#backups">Backups</a></li>
+        <li><a href="#schedules">Schedules</a></li>
+        <li><a href="#allocations">Network allocations</a></li>
+        <li><a href="#admin">Administration</a></li>
+        <li><a href="#eggs">Egg endpoints</a></li>
+        <li><a href="#remote">Daemon callbacks</a></li>
+        <li><a href="#daemon">Daemon API</a></li>
+      </ul>
+    </div>
+
+    <h2 id="conventions">Conventions</h2>
+    <ul>
+      <li>Base URL: <code>https://panel.example.com/api</code>.</li>
+      <li>Requests and responses are JSON unless a route streams bytes. Mutations require <code>Content-Type: application/json</code>.</li>
+      <li>All identifiers in paths are UUIDs except server <code>uuid_short</code>, used for SFTP usernames.</li>
+      <li>Collections return <code>{ "data": [ ... ], "meta": { "page": 1, "per_page": 50, "total": 42 } }</code>; single resources return the object directly.</li>
+      <li>Timestamps are ISO 8601 UTC. Sizes are bytes. Durations are seconds.</li>
+      <li>Server state is one of <code>installing</code>, <code>offline</code>, <code>starting</code>, <code>running</code>, <code>stopping</code>, <code>suspended</code>.</li>
+    </ul>
+
+    <h3 id="health">Health</h3>
+    <div class="endpoint">
+      <div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/health</span><span class="endpoint-desc">unauthenticated liveness</span></div>
+      <div class="endpoint-body"><div class="code" data-lang="json"><pre><code>{ "status": "ok", "version": "1.0.0", "database": "ok", "cache": "ok" }</code></pre></div></div>
+    </div>
+
+    <h2 id="auth">Authentication</h2>
+    <p>Browser clients use a session cookie set by <code>POST /api/auth/login</code>. The cookie is <code>HttpOnly</code>, <code>SameSite=Strict</code>, and <code>Secure</code> when <code>APP_URL</code> is HTTPS. Automation uses an API key:</p>
+    <div class="code" data-lang="bash"><pre><code>curl -s https://panel.example.com/api/client/servers \
+  -H "Authorization: Bearer 3fa2c1d9.Xk9pQ2mS... "</code></pre></div>
+    <p>Keys have an identifier and a secret. Only the SHA-256 of the secret is stored; the full key is displayed once. Requests using an invalid, expired or revoked key receive <code>401</code>.</p>
+
+    <div class="endpoint">
+      <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/auth/login</span><span class="endpoint-desc">start a session</span></div>
+      <div class="endpoint-body">
+        <p>Body: <code>{ "email": "admin@example.com", "password": "…" }</code>. Returns the user and a cookie. Fails with <code>429</code> after five attempts per minute from one address.</p>
+        <div class="code" data-lang="json"><pre><code>{
+  "user": {
+    "id": "0c3f...", "uuid": "b71e...", "username": "admin",
+    "email": "admin@example.com", "name_first": "Ada", "name_last": "Lovelace",
+    "root_admin": true, "is_admin": true, "suspended": false,
+    "server_limit": 25, "created_at": "2026-01-04T10:12:31Z"
+  },
+  "permissions": ["admin.users.read", "admin.nodes.write", "admin.eggs.write"]
+}</code></pre></div>
+      </div>
+    </div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/auth/logout</span><span class="endpoint-desc">revoke the current session</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/auth/me</span><span class="endpoint-desc">current user and permissions</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/auth/password</span><span class="endpoint-desc">change password</span></div><div class="endpoint-body"><p>Body: <code>{ "current_password": "…", "new_password": "…", "revoke_other_sessions": true }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/auth/sessions</span><span class="endpoint-desc">list active sessions</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/auth/sessions/{session_id}</span><span class="endpoint-desc">revoke one session</span></div></div>
+
+    <h2 id="errors">Errors and rate limits</h2>
+    <div class="code" data-lang="json"><pre><code>{
+  "errors": [
+    { "code": "ValidationError", "status": "422", "detail": "memory_mb must be at least 128", "source": "memory_mb" }
+  ]
+}</code></pre></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Status</th><th>When</th></tr></thead>
+        <tbody>
+          <tr><td><code>400</code></td><td>Malformed JSON or missing required field</td></tr>
+          <tr><td><code>401</code></td><td>No session, invalid API key or daemon token</td></tr>
+          <tr><td><code>403</code></td><td>Authenticated but not allowed, or maintenance mode for non-admins</td></tr>
+          <tr><td><code>404</code></td><td>Resource does not exist or is not visible to this account</td></tr>
+          <tr><td><code>409</code></td><td>Conflict: duplicate egg, allocation already assigned, server busy</td></tr>
+          <tr><td><code>422</code></td><td>Semantic validation failure</td></tr>
+          <tr><td><code>429</code></td><td>Rate limit exceeded; see <code>Retry-After</code></td></tr>
+          <tr><td><code>502</code></td><td>The node daemon did not answer or rejected the request</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Limits: login <code>5/min/IP</code>, SFTP authentication <code>10/min/IP</code>, general authenticated API <code>600/min/session</code>, uploads one at a time per server. Limits are enforced in Redis when configured, otherwise in-process.</p>
+    <p>State-changing cookie requests must be same-origin and JSON. Cross-origin requests with a foreign <code>Origin</code> header are rejected with <code>403</code>.</p>
+
+    <h2 id="account">Account and keys</h2>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/account</span><span class="endpoint-desc">profile and limits</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/client/account</span><span class="endpoint-desc">update profile</span></div><div class="endpoint-body"><p>Editable: <code>username</code>, <code>email</code>, <code>name_first</code>, <code>name_last</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/api-keys</span><span class="endpoint-desc">list keys (never the secret)</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/api-keys</span><span class="endpoint-desc">create a key</span></div><div class="endpoint-body">
+      <p>Body: <code>{ "name": "ci", "expires_at": "2027-01-01T00:00:00Z" }</code>. The response contains the only copy of the key:</p>
+      <div class="code" data-lang="json"><pre><code>{ "id": "…", "name": "ci", "identifier": "3fa2c1d9", "token": "3fa2c1d9.Xk9pQ2mS..." }</code></pre></div>
+    </div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/client/api-keys/{id}</span><span class="endpoint-desc">revoke a key</span></div></div>
+
+    <h2 id="client">Client servers</h2>
+    <p>Returns servers the account owns or is a subuser of. Permissions are included per server so the UI can hide actions before calling them.</p>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers</span><span class="endpoint-desc">list accessible servers</span></div><div class="endpoint-body">
+      <div class="code" data-lang="json"><pre><code>{
+  "data": [
+    {
+      "uuid": "0a1b2c3d-...", "uuid_short": "a1b2c3d4",
+      "name": "Survival", "description": "Whitelisted SMP",
+      "status": "running", "suspended": false, "install_status": "success",
+      "node": { "id": "…", "name": "node-01", "location": "fra" },
+      "egg": { "id": "…", "name": "Paper" },
+      "limits": { "memory_mb": 4096, "disk_mb": 20480, "cpu_percent": 200,
+                  "swap_mb": 0, "io_weight": 500, "pids_limit": 256 },
+      "allocation": { "ip": "0.0.0.0", "port": 25565 },
+      "permissions": ["control.console", "control.start", "file.read", "backup.create"],
+      "created_at": "2026-01-04T10:12:31Z"
+    }
+  ],
+  "meta": { "page": 1, "per_page": 50, "total": 1 }
+}</code></pre></div>
+    </div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}</span><span class="endpoint-desc">server detail</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/resources</span><span class="endpoint-desc">live utilization</span></div><div class="endpoint-body">
+      <p>Proxied from the daemon and cached for three seconds:</p>
+      <div class="code" data-lang="json"><pre><code>{
+  "state": "running",
+  "cpu_percent": 42.7,
+  "memory_bytes": 1932735283,
+  "memory_limit_bytes": 4294967296,
+  "disk_bytes": 6123456789,
+  "disk_limit_bytes": 21474836480,
+  "network_rx_bytes": 881223,
+  "network_tx_bytes": 502119,
+  "uptime_seconds": 18234
+}</code></pre></div>
+    </div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/activity</span><span class="endpoint-desc">activity log</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/startup</span><span class="endpoint-desc">startup and variables</span></div><div class="endpoint-body"><p>Returns the startup command template, the rendered command, and each variable with <code>env_variable</code>, <code>value</code>, <code>user_viewable</code> and <code>user_editable</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method put">PUT</span><span class="endpoint-path">/api/client/servers/{uuid}/startup</span><span class="endpoint-desc">update variables</span></div><div class="endpoint-body"><p>Body: <code>{ "variables": { "SERVER_JARFILE": "paper.jar", "VIEW_DISTANCE": "10" } }</code>. Only variables that are both visible and editable may change. The server is recreated on its next start.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/sftp</span><span class="endpoint-desc">SFTP connection details</span></div><div class="endpoint-body"><div class="code" data-lang="json"><pre><code>{ "host": "node-01.example.com", "port": 2022, "username": "a1b2c3d4", "server_uuid": "0a1b2c3d-..." }</code></pre></div></div></div>
+
+    <h2 id="power">Power and console</h2>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/power</span><span class="endpoint-desc">start / stop / restart / kill</span></div><div class="endpoint-body">
+      <p>Body: <code>{ "action": "start" }</code>. Accepted values: <code>start</code>, <code>stop</code>, <code>restart</code>, <code>kill</code>. Returns <code>202</code>; the resulting state arrives through the console socket or a later <code>resources</code> call.</p>
+    </div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/command</span><span class="endpoint-desc">send a console command</span></div><div class="endpoint-body"><p>Body: <code>{ "command": "say Server restarting in 5 minutes" }</code>. Requires <code>control.console</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/console</span><span class="endpoint-desc">WebSocket</span></div><div class="endpoint-body">
+      <p>Upgrade to WebSocket. Browsers authenticate with the <code>ferrite_session</code> cookie; non-browser clients may pass <code>?token=&lt;api-key&gt;</code>. The panel validates server access, then proxies the node socket. Frames:</p>
+      <div class="code" data-lang="json"><pre><code>{ "event": "console", "data": "[12:00:00] Done (1.2s)!" }
+{ "event": "status", "data": "running" }
+{ "event": "stats", "data": { "cpu_percent": 3.1, "memory_bytes": 734003200 } }
+{ "event": "command", "data": "list" }</code></pre></div>
+      <p>The first frames replay the last 100 console lines. Sending <code>{"event":"command","data":"..."}</code> writes to container stdin.</p>
+    </div></div>
+
+    <h2 id="files">File manager</h2>
+    <p>Paths are absolute inside the server volume. The egg denylist and path confinement apply to every route.</p>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/files?path=/plugins</span><span class="endpoint-desc">list directory</span></div><div class="endpoint-body"><div class="code" data-lang="json"><pre><code>{ "data": [
+  { "name": "config.yml", "size": 812, "directory": false,
+    "mode": "0644", "mimetype": "text/yaml",
+    "modified_at": "2026-02-01T09:30:11Z" }
+] }</code></pre></div></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/files/contents?path=/server.properties</span><span class="endpoint-desc">read a text file</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/write</span><span class="endpoint-desc">write a text file</span></div><div class="endpoint-body"><p>Body: <code>{ "path": "/server.properties", "content": "motd=Hello\n" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/mkdir</span><span class="endpoint-desc">create directory</span></div><div class="endpoint-body"><p>Body: <code>{ "path": "/", "name": "plugins" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/rename</span><span class="endpoint-desc">rename or move</span></div><div class="endpoint-body"><p>Body: <code>{ "from": "/old.jar", "to": "/plugins/new.jar" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/delete</span><span class="endpoint-desc">delete recursively</span></div><div class="endpoint-body"><p>Body: <code>{ "files": ["/logs/old.log", "/cache"] }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/chmod</span><span class="endpoint-desc">change mode</span></div><div class="endpoint-body"><p>Body: <code>{ "path": "/start.sh", "mode": "0755" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/compress</span><span class="endpoint-desc">create archive</span></div><div class="endpoint-body"><p>Body: <code>{ "files": ["/world", "/server.properties"], "name": "backup.tar.gz" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/decompress</span><span class="endpoint-desc">extract archive</span></div><div class="endpoint-body"><p>Body: <code>{ "path": "/backup.tar.gz", "destination": "/" }</code>. Path traversal entries are rejected.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/upload?path=/plugins&amp;name=EssentialsX.jar</span><span class="endpoint-desc">stream an upload</span></div><div class="endpoint-body"><p>Raw body, streamed to the node without buffering. Send the file type as <code>Content-Type</code>. The panel enforces an 8 MiB JSON limit on other routes but no limit on uploads.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/files/download?path=/world.zip</span><span class="endpoint-desc">stream a download</span></div></div>
+
+    <h2 id="backups">Backups</h2>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/backups</span><span class="endpoint-desc">list backups</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/backups</span><span class="endpoint-desc">start a backup</span></div><div class="endpoint-body"><p>Body: <code>{ "name": "pre-update" }</code>. Returns <code>202</code> and a backup in <code>pending</code>; the daemon reports completion through the panel's remote endpoint.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/client/servers/{uuid}/backups/{backup}</span><span class="endpoint-desc">delete a backup</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/backups/{backup}/restore</span><span class="endpoint-desc">restore into the volume</span></div><div class="endpoint-body"><p>Stops the server, extracts into a staging directory, swaps it in, and restarts if it was running.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/backups/{backup}/download</span><span class="endpoint-desc">download the archive</span></div></div>
+
+    <h2 id="schedules">Schedules</h2>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/schedules</span><span class="endpoint-desc">list schedules and tasks</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/schedules</span><span class="endpoint-desc">create a schedule</span></div><div class="endpoint-body">
+      <p>Body:</p>
+      <div class="code" data-lang="json"><pre><code>{
+  "name": "Nightly restart",
+  "cron": { "minute": "0", "hour": "4", "day": "*", "month": "*", "weekday": "*" },
+  "active": true,
+  "only_online": true,
+  "tasks": [
+    { "action": "command", "payload": "say Restarting in 1 minute", "time_offset": 0 },
+    { "action": "restart", "payload": "", "time_offset": 60 },
+    { "action": "backup", "payload": "nightly", "time_offset": 180 }
+  ]
+}</code></pre></div>
+      <p>Task actions: <code>start</code>, <code>stop</code>, <code>restart</code>, <code>kill</code>, <code>command</code>, <code>backup</code>. Offsets are seconds after the schedule fires and execute in order.</p>
+    </div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/client/servers/{uuid}/schedules/{schedule}</span><span class="endpoint-desc">update a schedule</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/client/servers/{uuid}/schedules/{schedule}</span><span class="endpoint-desc">delete a schedule</span></div></div>
+
+    <h2 id="allocations">Network allocations</h2>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/allocations</span><span class="endpoint-desc">list allocations</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/allocations</span><span class="endpoint-desc">assign a secondary allocation</span></div><div class="endpoint-body"><p>Body: <code>{ "allocation_id": "…" }</code>. The allocation must be free and on the same node.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/allocations/primary</span><span class="endpoint-desc">set the primary allocation</span></div><div class="endpoint-body"><p>Body: <code>{ "allocation_id": "…" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/client/servers/{uuid}/allocations/{allocation}</span><span class="endpoint-desc">release a secondary allocation</span></div></div>
+
+    <h2 id="admin">Administration</h2>
+    <p>Admin routes require <code>is_admin</code>; user, node and settings mutations require <code>root_admin</code>. Every mutation writes an audit record.</p>
+
+    <h3>Users</h3>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/users</span><span class="endpoint-desc">list users</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/users</span><span class="endpoint-desc">create a user</span></div><div class="endpoint-body"><p>Body: <code>{ "username", "email", "password", "is_admin", "server_limit", "memory_limit_mb", "disk_limit_mb", "cpu_limit" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/admin/users/{id}</span><span class="endpoint-desc">update a user</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/admin/users/{id}</span><span class="endpoint-desc">delete a user and owned servers</span></div></div>
+
+    <h3>Nodes</h3>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/nodes</span><span class="endpoint-desc">list nodes with capacity</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/nodes</span><span class="endpoint-desc">create a node</span></div><div class="endpoint-body">
+      <p>Body: <code>{ "name", "description", "location", "fqdn", "scheme", "port", "memory_mb", "disk_mb", "cpu_cores", "verify_tls" }</code>. The response contains the daemon token exactly once, plus the install command:</p>
+      <div class="code" data-lang="json"><pre><code>{
+  "node": { "id": "…", "name": "node-01", "…": "…" },
+  "token": "frn_1c9d4e8a7b…",
+  "install_command": "sudo bash install-daemon.sh --panel-url https://panel.example.com --node-id … --token frn_…"
+}</code></pre></div>
+      <p>Only a hash and an encrypted copy are stored. Rotate with <code>POST /api/admin/nodes/{id}/token</code>.</p>
+    </div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/nodes/{id}</span><span class="endpoint-desc">node detail</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/admin/nodes/{id}</span><span class="endpoint-desc">update node or maintenance mode</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/admin/nodes/{id}</span><span class="endpoint-desc">delete an empty node</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/nodes/{id}/system</span><span class="endpoint-desc">live daemon system information</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/nodes/{id}/ping</span><span class="endpoint-desc">health check and version refresh</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/nodes/{id}/allocations</span><span class="endpoint-desc">list allocations</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/nodes/{id}/allocations</span><span class="endpoint-desc">create allocations</span></div><div class="endpoint-body"><p>Body: <code>{ "ip": "0.0.0.0", "ports": ["25565-25570", "8123"] }</code>. Ports already used on the node are rejected.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/admin/nodes/{id}/allocations/{allocation}</span><span class="endpoint-desc">delete a free allocation</span></div></div>
+
+    <h3>Servers</h3>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/servers</span><span class="endpoint-desc">list every server</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/servers</span><span class="endpoint-desc">create and provision a server</span></div><div class="endpoint-body">
+      <p>Body:</p>
+      <div class="code" data-lang="json"><pre><code>{
+  "name": "Survival",
+  "owner_id": "…",
+  "node_id": "…",
+  "egg_id": "…",
+  "allocation_id": "…",
+  "docker_image": "ghcr.io/parkervcp/yolks:java_21",
+  "memory_mb": 4096,
+  "swap_mb": 0,
+  "disk_mb": 20480,
+  "cpu_percent": 200,
+  "io_weight": 500,
+  "pids_limit": 256,
+  "oom_disabled": false,
+  "environment": { "SERVER_JARFILE": "server.jar" },
+  "start_on_create": false
+}</code></pre></div>
+      <p>Creation inserts the server in <code>installing</code> and enqueues an install job. Poll <code>GET /api/admin/servers/{id}</code> or the server page for install output.</p>
+    </div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/servers/{id}</span><span class="endpoint-desc">detail including install log</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/admin/servers/{id}</span><span class="endpoint-desc">rename, transfer ownership, change build limits</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/admin/servers/{id}?purge=true</span><span class="endpoint-desc">delete container and volume</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/servers/{id}/suspend</span><span class="endpoint-desc">stop and lock a server</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/servers/{id}/unsuspend</span><span class="endpoint-desc">unlock a server</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/servers/{id}/reinstall</span><span class="endpoint-desc">wipe the volume and reinstall</span></div><div class="endpoint-body"><p>Body: <code>{ "confirm": "&lt;server name&gt;" }</code>. The volume is deleted, so require an explicit confirmation.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/servers/{id}/transfer</span><span class="endpoint-desc">move to another node</span></div><div class="endpoint-body"><p>Body: <code>{ "node_id": "…", "allocation_id": "…" }</code>. The daemon exports the volume, imports it on the destination, and the panel updates the record after verification.</p></div></div>
+
+    <h3>Statistics, audit and settings</h3>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/stats</span><span class="endpoint-desc">counts, capacity and recent events</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/audit?page=1&amp;per_page=50</span><span class="endpoint-desc">audit log</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/settings</span><span class="endpoint-desc">panel configuration</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/admin/settings</span><span class="endpoint-desc">update configuration</span></div><div class="endpoint-body"><p>Known keys: <code>panel_name</code>, <code>maintenance_mode</code>, <code>maintenance_message</code>, <code>allow_registration</code>, <code>default_server_limit</code>, <code>sftp_port</code>. Unknown keys are rejected.</p></div></div>
+
+    <h2 id="eggs">Egg endpoints</h2>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/eggs?search=paper&amp;category=…&amp;collection=…</span><span class="endpoint-desc">search the library</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/eggs/{id}</span><span class="endpoint-desc">one egg including raw JSON</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/eggs</span><span class="endpoint-desc">create from JSON</span></div><div class="endpoint-body"><p>Body: <code>{ "egg": { …pterodactyl egg… }, "category_id": "…", "collection_id": "…", "force": false }</code>. Returns <code>409</code> with <code>existing_id</code> on a duplicate unless <code>force</code> is true.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/eggs/import</span><span class="endpoint-desc">bulk import</span></div><div class="endpoint-body">
+      <div class="code" data-lang="json"><pre><code>{
+  "eggs": [ { "name": "Paper", "startup": "…", "…": "…" } ],
+  "category_id": "…",
+  "collection_name": "parkervcp/eggs",
+  "force": false
+}</code></pre></div>
+      <p>Response reports each file independently:</p>
+      <div class="code" data-lang="json"><pre><code>{
+  "imported": [ { "id": "…", "name": "Paper" } ],
+  "duplicates": [ { "id": "…", "name": "Vanilla" } ],
+  "errors": [ { "name": "broken.json", "error": "docker_images is empty" } ]
+}</code></pre></div>
+    </div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/eggs/import/url</span><span class="endpoint-desc">import from a URL</span></div><div class="endpoint-body"><p>Body: <code>{ "url": "https://raw.githubusercontent.com/…/egg-paper.json", "category_id": "…" }</code>. A repository URL is also accepted and imports every valid egg it contains. Only HTTPS, a 5 MiB body limit, and no redirects outside GitHub are allowed.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/admin/eggs/{id}</span><span class="endpoint-desc">edit metadata, images, startup, variables</span></div><div class="endpoint-body"><p>Editing preserves unknown fields: typed updates are merged into the stored raw document.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/eggs/{id}/export</span><span class="endpoint-desc">download Pterodactyl-compatible JSON</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/admin/eggs/{id}</span><span class="endpoint-desc">delete an unused egg</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/egg-categories</span><span class="endpoint-desc">list categories and collections</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/egg-categories</span><span class="endpoint-desc">create a category</span></div><div class="endpoint-body"><p>Body: <code>{ "name": "Modded", "description": "Forge, NeoForge, Fabric" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/api-keys</span><span class="endpoint-desc">application key for integrations</span></div></div>
+
+    <h2 id="remote">Daemon callbacks</h2>
+    <p>These routes are called by the node daemon, authenticated with <code>Authorization: Bearer &lt;node token&gt;</code>. They are not reachable with a user session.</p>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/remote/servers/{uuid}/install</span><span class="endpoint-desc">install progress</span></div><div class="endpoint-body"><p>Body: <code>{ "status": "installing|success|failed", "log": "tail of output", "error": null }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/remote/servers/{uuid}/backup</span><span class="endpoint-desc">backup result</span></div><div class="endpoint-body"><p>Body: <code>{ "backup_uuid": "…", "status": "completed|failed", "bytes": 1234, "checksum": "sha256:…", "error": null }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/remote/servers/{uuid}/activity</span><span class="endpoint-desc">lifecycle event</span></div><div class="endpoint-body"><p>Body: <code>{ "event": "server:power.start", "metadata": { "state": "running" } }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/remote/sftp/auth</span><span class="endpoint-desc">SFTP credentials check</span></div><div class="endpoint-body">
+      <p>HTTP Basic authentication with <code>username = server uuid_short</code> and the panel password. On success returns the server and granted permissions; otherwise <code>401</code>.</p>
+      <div class="code" data-lang="json"><pre><code>{ "server_uuid": "0a1b2c3d-...", "user_uuid": "…", "permissions": ["file.read", "file.write", "file.delete", "file.sftp"] }</code></pre></div>
+    </div></div>
+
+    <h2 id="daemon">Daemon API</h2>
+    <p>The node daemon listens on <code>https://node:8443/api</code> and authenticates every request with the node token. The panel is its only normal client; the routes are documented so nodes can be tested and integrated. See <a href="daemon.html#config">daemon configuration</a>.</p>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/system</span><span class="endpoint-desc">host and Docker information</span></div><div class="endpoint-body"><div class="code" data-lang="json"><pre><code>{
+  "version": "1.0.0", "docker_version": "27.3.1", "hostname": "node-01",
+  "os": "Debian GNU/Linux 12", "kernel": "6.1.0-28-amd64",
+  "cpu_cores": 8, "memory_bytes": 33652969472, "disk_bytes": 536870912000,
+  "disk_free_bytes": 412316860416, "servers": 3, "uptime_seconds": 994221,
+  "cgroups_v2": true
+}</code></pre></div></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/servers/sync</span><span class="endpoint-desc">reconcile desired state</span></div><div class="endpoint-body"><p>Body: <code>{ "servers": [ServerConfig, …] }</code>. Servers absent from the payload are stopped and their containers removed; volumes are kept. Response: <code>{ "added": [uuid], "updated": [uuid], "removed": [uuid] }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method put">PUT</span><span class="endpoint-path">/api/servers/{uuid}</span><span class="endpoint-desc">upsert one server</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/servers/{uuid}?purge=true</span><span class="endpoint-desc">remove container and volume</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/servers/{uuid}/power</span><span class="endpoint-desc">power action</span></div><div class="endpoint-body"><p>Body: <code>{ "action": "start" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/servers/{uuid}/command</span><span class="endpoint-desc">stdin command</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/servers/{uuid}/ws</span><span class="endpoint-desc">console and stats WebSocket</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/servers/{uuid}/install</span><span class="endpoint-desc">run installation</span></div><div class="endpoint-body"><p>Returns <code>202</code>. Progress is available at <code>GET /api/servers/{uuid}/install</code> and pushed to the panel callback.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/servers/stats</span><span class="endpoint-desc">aggregate statistics for every server</span></div><div class="endpoint-body"><p>One entry per server keyed by UUID, using one-shot Docker stats with a short timeout.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/servers/{uuid}/files?path=/</span><span class="endpoint-desc">file routes</span></div><div class="endpoint-body"><p>File, backup and transfer routes follow the panel's client API shapes; see <a href="architecture.html#contract">the architecture contract</a> for the complete table.</p></div></div>
+
+    <div class="callout">
+      <div class="callout-title">Versioning</div>
+      <p>The API follows the panel version. Breaking changes are announced in release notes and, where practical, served under a new path. The daemon contract is versioned with the daemon binary and the panel refuses to sync a node whose protocol version is incompatible.</p>
+    </div>
+
+    <nav class="pager">
+      <a href="daemon.html"><span class="dir">Previous</span><span class="name">Daemon</span></a>
+      <a class="next" href="faq.html"><span class="dir">Next</span><span class="name">FAQ</span></a>
+    </nav>
+
+    <footer class="site-footer">
+      <span>© 2026 Ferrite Contributors</span>
+      <span>MIT licensed</span>
+      <span class="spacer"></span>
+      <a href="index.html">Docs</a>
+      <a href="eggs.html">Eggs</a>
+      <a href="faq.html">FAQ</a>
+    </footer>
+  </div>
+</main>
+<script src="assets/app.js"></script>
+</body>
+</html>

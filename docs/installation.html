@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installation — Ferrite</title>
+<meta name="description" content="Install the Ferrite panel and node daemon on Ubuntu or Debian, from binaries, source or Docker.">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+</head>
+<body data-page="installation">
+<header class="site-header">
+  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <div class="header-search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
+  </div>
+  <div class="header-links">
+    <a href="installation.html">Install</a>
+    <a href="api.html">API</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub</a>
+  </div>
+  <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+</header>
+
+<div class="sidebar-overlay"></div>
+<aside class="sidebar" aria-label="Documentation navigation">
+  <div class="sidebar-search"><input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation"></div>
+  <div class="sidebar-group" data-group="start">
+    <div class="sidebar-title">Getting started</div>
+    <a href="index.html" data-nav="index">Introduction</a>
+    <a href="installation.html" data-nav="installation">Installation</a>
+    <a href="faq.html" data-nav="faq">FAQ</a>
+  </div>
+  <div class="sidebar-group" data-group="platform">
+    <div class="sidebar-title">Platform</div>
+    <a href="architecture.html" data-nav="architecture">Architecture</a>
+    <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
+    <a href="daemon.html" data-nav="daemon">Daemon</a>
+    <a href="api.html" data-nav="api">API reference</a>
+  </div>
+  <div class="sidebar-group" data-group="resources">
+    <div class="sidebar-title">Resources</div>
+    <a href="architecture.html#performance">Performance budget</a>
+    <a href="installation.html#troubleshooting">Troubleshooting</a>
+    <a href="installation.html#backups">Backup &amp; restore</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
+  </div>
+  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+</aside>
+
+<main class="shell">
+  <div class="content">
+    <div class="breadcrumbs"><a href="index.html">Docs</a><span class="sep">/</span><span>Getting started</span><span class="sep">/</span><span>Installation</span></div>
+    <div class="eyebrow"><span class="dot"></span>Debian 12 · Ubuntu 22.04 / 24.04</div>
+    <h1>Installation</h1>
+    <p class="lead">Two components, two hosts. Install the panel wherever PostgreSQL lives, then install a daemon on every machine that will run containers.</p>
+
+    <div class="toc">
+      <div class="toc-title">On this page</div>
+      <ul>
+        <li><a href="#requirements">Requirements</a></li>
+        <li><a href="#panel">Panel installation</a></li>
+        <li><a href="#node">Node installation</a></li>
+        <li><a href="#docker">Docker deployment</a></li>
+        <li><a href="#reverse-proxy">Reverse proxy</a></li>
+        <li><a href="#from-source">Building from source</a></li>
+        <li><a href="#upgrades">Upgrades</a></li>
+        <li><a href="#backups">Backups and restore</a></li>
+        <li><a href="#troubleshooting">Troubleshooting</a></li>
+      </ul>
+    </div>
+
+    <h2 id="requirements">Requirements</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Role</th><th>Minimum</th><th>Recommended</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>Panel host</td><td>1 vCPU, 1 GB RAM, 10 GB disk</td><td>2 vCPU, 2 GB RAM, 20 GB SSD</td><td>PostgreSQL 14+, Redis 7 (optional but recommended)</td></tr>
+          <tr><td>Node host</td><td>2 vCPU, 2 GB RAM</td><td>per workload</td><td>Docker 24+, cgroups v2, 64-bit Linux</td></tr>
+          <tr><td>Ports (panel)</td><td colspan="2">3000 (internal), 443 via reverse proxy</td><td>22 for administration</td></tr>
+          <tr><td>Ports (node)</td><td colspan="2">8443 (daemon TLS), 2022 (SFTP), game ports</td><td>Panel must reach 8443; players reach game ports</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout warn">
+      <div class="callout-title">cgroups v2</div>
+      <p>Ferrite reads container limits from the Docker API and expects cgroups v2. Verify with <code>stat -fc %T /sys/fs/cgroup</code>; the answer must be <code>cgroup2fs</code>. On Debian 11 add <code>systemd.unified_cgroup_hierarchy=1</code> to the kernel command line and reboot.</p>
+    </div>
+
+    <h2 id="panel">Panel installation</h2>
+    <p>The installer prepares PostgreSQL and Redis, creates a system user, writes <code>/etc/ferrite/panel.env</code>, installs the binary, enables the systemd unit and applies migrations on first start.</p>
+    <ol class="steps">
+      <li><strong>Run the installer as root</strong>
+        <div class="code" data-lang="bash"><pre><code>curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/install-panel.sh \
+  -o install-panel.sh
+sudo bash install-panel.sh --domain panel.example.com</code></pre></div>
+        <p class="small muted">Omit <code>--domain</code> to bind the panel to <code>127.0.0.1:3000</code> for a first test; reach it through an SSH tunnel. Use <code>--from-source</code> to compile on the host.</p>
+      </li>
+      <li><strong>Record the generated credentials</strong>
+        <p>The installer writes the database password and a bootstrap administrator to <code>/etc/ferrite/panel.env</code> with mode <code>0600</code>, and prints the administrator password once. Rotate it from the panel afterwards.</p>
+      </li>
+      <li><strong>Verify the service</strong>
+        <div class="code" data-lang="bash"><pre><code>systemctl status ferrite-panel --no-pager
+curl -fsS http://127.0.0.1:3000/api/health
+journalctl -u ferrite-panel -n 50 --no-pager</code></pre></div>
+      </li>
+      <li><strong>Sign in and create a node</strong>
+        <p>Open the panel, sign in as the bootstrap administrator, then go to <strong>Admin → Nodes → Create node</strong>. The node detail page shows the exact install command, including the node UUID and one-time daemon token.</p>
+      </li>
+    </ol>
+
+    <h3 id="panel-files">Panel layout</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Path</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>/usr/local/bin/ferrite-panel</code></td><td>Binary</td></tr>
+          <tr><td><code>/etc/ferrite/panel.env</code></td><td>Environment (mode 0600)</td></tr>
+          <tr><td><code>/opt/ferrite/frontend</code></td><td>Compiled frontend served by the panel</td></tr>
+          <tr><td><code>/var/lib/ferrite</code></td><td>Service state and writable paths</td></tr>
+          <tr><td><code>/etc/systemd/system/ferrite-panel.service</code></td><td>systemd unit</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="node">Node installation</h2>
+    <p>The node installer needs a node UUID and daemon token from <strong>Admin → Nodes</strong>. The token is shown once; the panel stores only its hash and an encrypted copy for outbound requests.</p>
+    <div class="code" data-lang="bash"><pre><code>curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/install-daemon.sh \
+  -o install-daemon.sh
+sudo bash install-daemon.sh \
+  --panel-url https://panel.example.com \
+  --node-id 8f2a3c1e-6a4d-4a1c-9f1e-2c7b5a9d0e11 \
+  --token frn_1c9d... \
+  --data-dir /var/lib/ferrite
+
+# The installer prints the TLS fingerprint. Paste it into the node
+# settings so ferrite-panel can pin the certificate.
+openssl s_client -connect 127.0.0.1:8443 &lt;/dev/null 2&gt;/dev/null \
+  | openssl x509 -noout -fingerprint -sha256</code></pre></div>
+    <p>The daemon creates a self-signed certificate on first boot if none exists, listens on <code>0.0.0.0:8443</code> and starts the SFTP endpoint on <code>0.0.0.0:2022</code>. Open both ports to the panel and your administrators; do not expose 8443 to the public internet beyond the panel host.</p>
+
+    <h3 id="node-firewall">Firewall</h3>
+    <div class="code" data-lang="bash"><pre><code># Panel host may reach the daemon, administrators may use SFTP
+ufw allow from &lt;panel-ip&gt; to any port 8443 proto tcp
+ufw allow 2022/tcp
+# Game ports are allocated per server, for example:
+ufw allow 25565/tcp
+ufw allow 25565/udp</code></pre></div>
+
+    <h2 id="docker">Docker deployment</h2>
+    <p>The repository ships a compose file for a self-contained panel host. The node daemon is installed on the host because it needs the Docker socket; do not run it in a container.</p>
+    <div class="code" data-lang="bash"><pre><code>git clone https://github.com/itriedcoding/Blooming.git ferrite
+cd ferrite
+
+export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+export APP_KEY="$(openssl rand -base64 32)"
+export BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -base64 18)"
+export APP_URL="https://panel.example.com"
+
+docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml logs -f panel</code></pre></div>
+    <div class="callout">
+      <div class="callout-title">Required variables</div>
+      <p>The compose file refuses to start without <code>POSTGRES_PASSWORD</code>, <code>APP_KEY</code> and <code>BOOTSTRAP_ADMIN_PASSWORD</code>. There are no default credentials.</p>
+    </div>
+
+    <h2 id="reverse-proxy">Reverse proxy</h2>
+    <p>The panel serves the API, WebSocket upgrades and the compiled SPA on one port. Proxy everything to <code>127.0.0.1:3000</code> and keep the upload limit unlimited; file uploads are streamed.</p>
+
+    <h3>Nginx</h3>
+    <div class="code" data-lang="nginx"><pre><code>server {
+    listen 443 ssl http2;
+    server_name panel.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/panel.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
+
+    client_max_body_size 0;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}</code></pre></div>
+
+    <h3>Caddy</h3>
+    <div class="code" data-lang="caddy"><pre><code>panel.example.com {
+    reverse_proxy 127.0.0.1:3000 {
+        transport http {
+            read_timeout 1h
+        }
+    }
+}</code></pre></div>
+    <p>The complete example configs live in <code>deploy/nginx/ferrite.conf</code> and <code>deploy/caddy/Caddyfile</code>.</p>
+
+    <h2 id="from-source">Building from source</h2>
+    <p>Rust 1.82+ and Node 20+ are required. The workspace builds two binaries.</p>
+    <div class="code" data-lang="bash"><pre><code>git clone https://github.com/itriedcoding/Blooming.git ferrite
+cd ferrite
+
+# frontend
+npm --prefix panel/frontend ci
+npm --prefix panel/frontend run build
+
+# binaries
+cargo build --release -p ferrite-panel -p ferrite-daemon
+
+install -m 0755 target/release/ferrite-panel /usr/local/bin/
+install -m 0755 target/release/ferrite-daemon /usr/local/bin/</code></pre></div>
+    <p>For development, run <code>DATABASE_URL=… cargo run -p ferrite-panel</code> and <code>npm --prefix panel/frontend run dev</code>. The panel applies migrations automatically at startup.</p>
+
+    <h2 id="upgrades">Upgrades</h2>
+    <div class="code" data-lang="bash"><pre><code># panel host
+sudo bash scripts/upgrade.sh --panel
+
+# node host
+sudo bash scripts/upgrade.sh --daemon</code></pre></div>
+    <p>The upgrade script replaces the binary, restarts the unit and waits for the health endpoint. Database migrations are applied by the panel on boot and are additive; take a backup first if the release notes call out a schema change.</p>
+
+    <h2 id="backups">Backups and restore</h2>
+    <p>Two different things need backing up: the panel database and configuration, and node server volumes. <code>scripts/backup.sh</code> dumps the database and exports <code>/etc/ferrite</code> and node backup archives into a timestamped directory.</p>
+    <div class="code" data-lang="bash"><pre><code>sudo bash scripts/backup.sh --dest /mnt/backups
+ls /mnt/backups/ferrite-2026-12-07T12-00-00
+
+# restore onto a fresh host
+sudo bash scripts/restore.sh /mnt/backups/ferrite-2026-12-07T12-00-00</code></pre></div>
+    <p>Individual server backups are created from the server's Backup page and stored under <code>/var/lib/ferrite/backups/&lt;server-uuid&gt;/</code> on the node. Download them from the panel or copy them with SFTP.</p>
+
+    <h2 id="troubleshooting">Troubleshooting</h2>
+    <h3>The panel starts but shows a database error</h3>
+    <p>Confirm the connection string and that PostgreSQL is listening. The schema uses PostgreSQL's built-in <code>gen_random_uuid()</code> (PostgreSQL 13+), so no extensions are required; the database user must own the database so migrations can run.</p>
+    <div class="code" data-lang="bash"><pre><code>journalctl -u ferrite-panel -n 100 --no-pager
+sudo -u postgres psql -d ferrite -c "select count(*) from users;"</code></pre></div>
+
+    <h3>A node shows offline</h3>
+    <ul>
+      <li><code>curl -k https://&lt;node&gt;:8443/api/system</code> should answer with the daemon token; a 401 means the token does not match.</li>
+      <li>If the panel reports a certificate mismatch, refresh the fingerprint on the node record from <code>openssl s_client</code>.</li>
+      <li>Check <code>journalctl -u ferrite-daemon</code> for Docker socket permission errors. The daemon runs as root by design.</li>
+    </ul>
+
+    <h3>Console connects but stays empty</h3>
+    <p>Docker attach requires the container to be running. A newly installed server shows install output until provisioning finishes. If the container is running but no lines arrive, verify the egg's <code>config.startup.done</code> value matches the actual log line.</p>
+
+    <h3>Uploads fail at 1 MB</h3>
+    <p>A reverse proxy in front of the panel is buffering or limiting the body. Set <code>client_max_body_size 0;</code> in Nginx and keep proxy buffering off for large uploads.</p>
+
+    <h3>SFTP authentication fails</h3>
+    <p>The SFTP username is the server's short UUID, shown on the server's Settings page. Use the panel account password of the owner or of a subuser with file permissions. The daemon verifies credentials against <code>/api/remote/sftp/auth</code>; if that endpoint is unreachable, SFTP will reject every login.</p>
+
+    <nav class="pager">
+      <a href="index.html"><span class="dir">Previous</span><span class="name">Introduction</span></a>
+      <a class="next" href="architecture.html"><span class="dir">Next</span><span class="name">Architecture</span></a>
+    </nav>
+
+    <footer class="site-footer">
+      <span>© 2026 Ferrite Contributors</span>
+      <span>MIT licensed</span>
+      <span class="spacer"></span>
+      <a href="index.html">Docs</a>
+      <a href="api.html">API</a>
+      <a href="faq.html">FAQ</a>
+    </footer>
+  </div>
+</main>
+<script src="assets/app.js"></script>
+</body>
+</html>

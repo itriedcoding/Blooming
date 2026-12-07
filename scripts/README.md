@@ -1,0 +1,91 @@
+# Ferrite scripts
+
+Operational scripts for Debian 12+ and Ubuntu 22.04/24.04. Run them as root.
+Every script is idempotent unless it says otherwise, and every file it writes
+containing a credential is created with mode `0600`.
+
+| Script | Purpose |
+| --- | --- |
+| `install-panel.sh` | Panel host: PostgreSQL, Redis, service user, binary, systemd, optional Nginx |
+| `install-daemon.sh` | Node host: Docker, TLS config, data directories, binary, systemd |
+| `upgrade.sh` | Replace panel/daemon binaries from a release (or rebuild) with rollback |
+| `backup.sh` | Dump PostgreSQL and archive `/etc/ferrite` and node backup archives |
+| `restore.sh` | Restore a backup directory (prompts before replacing the database) |
+| `healthcheck.sh` | Verify panel, database, Redis, daemon TLS/API and disk headroom |
+
+## Install
+
+```bash
+# panel
+sudo bash install-panel.sh --domain panel.example.com
+
+# node
+sudo bash install-daemon.sh \
+  --panel-url https://panel.example.com \
+  --node-id 8f2a3c1e-6a4d-4a1c-9f1e-2c7b5a9d0e11 \
+  --token frn_1c9d...
+```
+
+Both installers accept `--from-source` when run from a checkout. Without it they
+download `ferrite-panel-x86_64-unknown-linux-gnu.tar.gz` or
+`ferrite-daemon-x86_64-unknown-linux-gnu.tar.gz` from the latest GitHub release
+and fall back to building from source if no asset is available.
+
+The panel installer stores its configuration in `/etc/ferrite/panel.env` and
+prints the bootstrap administrator password once. The daemon installer writes
+`/etc/ferrite/config.toml` and prints the TLS fingerprint that must be pinned in
+the node record.
+
+## Upgrade
+
+```bash
+sudo bash upgrade.sh --panel
+sudo bash upgrade.sh --daemon --version 1.2.0
+```
+
+The script keeps a timestamped copy of the previous binary and restores it if
+the service does not become healthy. Panel migrations run automatically on boot.
+
+## Backup
+
+```bash
+sudo bash backup.sh --dest /mnt/backups --retention-days 14
+```
+
+Creates `/mnt/backups/ferrite-<timestamp>/` with:
+
+- `database.dump` — PostgreSQL custom-format dump
+- `config.tar.gz` — `/etc/ferrite`
+- `node-backups.tar.gz` — `/var/lib/ferrite/backups`, when present
+- `MANIFEST`, `SHA256SUMS`
+
+This does **not** archive server volumes. Back those up from each server's
+Backup page or with infrastructure snapshots. Restore only with
+`restore.sh <directory>`; the script verifies checksums, requires typed
+confirmation and refuses to continue without a database URL.
+
+Suggested cron entry (03:30 daily):
+
+```
+# copy scripts/ to /opt/ferrite/scripts first
+30 3 * * * root bash /opt/ferrite/scripts/backup.sh --dest /mnt/backups --retention-days 14 >> /var/log/ferrite-backup.log 2>&1
+```
+
+## Health
+
+```bash
+bash healthcheck.sh
+bash healthcheck.sh --panel-url https://panel.example.com --daemon-host node-01
+```
+
+Exit code `0` means every check passed. Warnings (Redis down, disk above 80%)
+do not fail the check; a failed panel, database or daemon does.
+
+## Notes
+
+- The panel binary serves the SPA from `FRONTEND_DIR` (`/opt/ferrite/frontend`).
+- The daemon must run on the host: it needs the Docker socket and cgroups.
+- `install-daemon.sh` never edits firewall rules. Open `8443/tcp` to the panel
+  host and `2022/tcp` for SFTP administrators yourself.
+- `restore.sh` replaces the database. It leaves `/var/lib/ferrite/servers`
+  intact so container data is not silently destroyed.

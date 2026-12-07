@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daemon — Ferrite</title>
+<meta name="description" content="Ferrite daemon: configuration, TLS pinning, endpoints, SFTP, container isolation and resource usage.">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+</head>
+<body data-page="daemon">
+<header class="site-header">
+  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <div class="header-search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
+  </div>
+  <div class="header-links">
+    <a href="installation.html">Install</a>
+    <a href="api.html">API</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub</a>
+  </div>
+  <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+</header>
+
+<div class="sidebar-overlay"></div>
+<aside class="sidebar" aria-label="Documentation navigation">
+  <div class="sidebar-search"><input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation"></div>
+  <div class="sidebar-group" data-group="start">
+    <div class="sidebar-title">Getting started</div>
+    <a href="index.html" data-nav="index">Introduction</a>
+    <a href="installation.html" data-nav="installation">Installation</a>
+    <a href="faq.html" data-nav="faq">FAQ</a>
+  </div>
+  <div class="sidebar-group" data-group="platform">
+    <div class="sidebar-title">Platform</div>
+    <a href="architecture.html" data-nav="architecture">Architecture</a>
+    <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
+    <a href="daemon.html" data-nav="daemon">Daemon</a>
+    <a href="api.html" data-nav="api">API reference</a>
+  </div>
+  <div class="sidebar-group" data-group="resources">
+    <div class="sidebar-title">Resources</div>
+    <a href="architecture.html#performance">Performance budget</a>
+    <a href="installation.html#troubleshooting">Troubleshooting</a>
+    <a href="installation.html#backups">Backup &amp; restore</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
+  </div>
+  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+</aside>
+
+<main class="shell">
+  <div class="content">
+    <div class="breadcrumbs"><a href="index.html">Docs</a><span class="sep">/</span><span>Platform</span><span class="sep">/</span><span>Daemon</span></div>
+    <div class="eyebrow"><span class="dot"></span>One binary, one socket, no database</div>
+    <h1>The node daemon</h1>
+    <p class="lead">
+      <code>ferrite-daemon</code> runs containers, streams console output, serves files and
+      backups, runs installations and exposes SFTP. It holds no persistent metadata and can be
+      restarted or replaced without losing server state.
+    </p>
+
+    <h2 id="config">Configuration</h2>
+    <p>Default path: <code>/etc/ferrite/config.toml</code>. The installer writes it with mode <code>0600</code>; it contains the node token.</p>
+    <div class="code" data-lang="toml"><pre><code>uuid = "8f2a3c1e-6a4d-4a1c-9f1e-2c7b5a9d0e11"
+token = "frn_1c9d4e8a7b6c5d4e3f2a1b0c9d8e7f6a"
+panel_url = "https://panel.example.com"
+bind = "0.0.0.0:8443"
+data_dir = "/var/lib/ferrite"
+docker_socket = "/var/run/docker.sock"
+
+tls_cert = "/etc/ferrite/tls/cert.pem"
+tls_key  = "/etc/ferrite/tls/key.pem"
+
+sftp_enabled = true
+sftp_bind = "0.0.0.0:2022"
+backup_dir = "/var/lib/ferrite/backups"</code></pre></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Key</th><th>Default</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>uuid</code></td><td>required</td><td>Node UUID from the panel. Must match the node record.</td></tr>
+          <tr><td><code>token</code></td><td>required</td><td>Daemon token. The panel stores a hash plus an encrypted copy.</td></tr>
+          <tr><td><code>panel_url</code></td><td>required</td><td>Base URL used for status, install and backup callbacks.</td></tr>
+          <tr><td><code>bind</code></td><td><code>0.0.0.0:8443</code></td><td>HTTPS listener for the API and WebSockets.</td></tr>
+          <tr><td><code>data_dir</code></td><td><code>/var/lib/ferrite</code></td><td>Server volumes under <code>servers/</code>, installation logs under <code>install/</code>.</td></tr>
+          <tr><td><code>backup_dir</code></td><td><code>{data_dir}/backups</code></td><td>Backup archives, one directory per server.</td></tr>
+          <tr><td><code>docker_socket</code></td><td><code>/var/run/docker.sock</code></td><td>Local Docker Engine endpoint. Never expose it.</td></tr>
+          <tr><td><code>tls_cert</code>, <code>tls_key</code></td><td>generated</td><td>If missing on boot, a self-signed certificate is generated and written with <code>0600</code>.</td></tr>
+          <tr><td><code>sftp_enabled</code></td><td><code>true</code></td><td>Enables the SFTP subsystem listener.</td></tr>
+          <tr><td><code>sftp_bind</code></td><td><code>0.0.0.0:2022</code></td><td>SFTP listener. Restrict with a firewall.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Run with an explicit config: <code>ferrite-daemon --config /etc/ferrite/config.toml</code>. Logs go to stderr and therefore to journald under systemd.</p>
+
+    <h2 id="tls">TLS and pinning</h2>
+    <p>The daemon terminates TLS itself. On first boot without configured certificates it generates a self-signed certificate valid for the host's FQDN and the node UUID, prints the SHA-256 fingerprint and stores both files with owner-only permissions.</p>
+    <div class="code" data-lang="bash"><pre><code># read the fingerprint the panel must pin
+openssl s_client -connect 127.0.0.1:8443 &lt;/dev/null 2&gt;/dev/null \
+  | openssl x509 -noout -fingerprint -sha256
+
+# verify from the panel host
+curl --cacert /etc/ferrite/tls/cert.pem https://node-01:8443/api/system \
+  -H "Authorization: Bearer $TOKEN"</code></pre></div>
+    <p>With <code>verify_tls</code> enabled on the node record, the panel compares the presented certificate's SHA-256 fingerprint before sending credentials. A mismatch fails the connection immediately. Rotating certificates requires updating the fingerprint in the panel.</p>
+
+    <h2 id="endpoints">API surface</h2>
+    <p>Every route is under <code>/api</code> and requires the node bearer token. See the <a href="api.html#daemon">API reference</a> for request and response bodies.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Group</th><th>Routes</th></tr></thead>
+        <tbody>
+          <tr><td>System</td><td><span class="method get">GET</span> <code>/system</code>, <code>/system/images</code></td></tr>
+          <tr><td>Servers</td><td><code>/servers/sync</code>, <code>/servers/{uuid}</code>, <code>/servers/{uuid}/power</code>, <code>/servers/{uuid}/command</code>, <code>/servers/stats</code></td></tr>
+          <tr><td>Install</td><td><code>/servers/{uuid}/install</code></td></tr>
+          <tr><td>Console</td><td><code>/servers/{uuid}/ws</code> (WebSocket)</td></tr>
+          <tr><td>Files</td><td><code>/servers/{uuid}/files</code> and sub-routes for read, write, mkdir, rename, delete, chmod, compress, decompress, upload, download</td></tr>
+          <tr><td>Backups</td><td><code>/servers/{uuid}/backups</code>, restore, download, delete</td></tr>
+          <tr><td>Transfer</td><td><code>/servers/{uuid}/transfer/export</code>, <code>/import</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="sftp">SFTP</h2>
+    <p>The daemon runs an SFTP subsystem on port 2022. Each login is mapped to exactly one server volume:</p>
+    <ul>
+      <li><strong>Username</strong> — the server's short UUID (eight characters), shown on the server settings page.</li>
+      <li><strong>Password</strong> — the panel password of the server owner or of a subuser with file permissions.</li>
+      <li><strong>Authorisation</strong> — the daemon calls the panel's <code>/api/remote/sftp/auth</code> endpoint; the panel decides whether the account may access that server and returns its permission set.</li>
+    </ul>
+    <p>SFTP shares the same path confinement and denylist as the HTTP file API. Symlinks cannot escape the volume, and denylisted files cannot be written, renamed or deleted. The SFTP listener can be disabled entirely with <code>sftp_enabled = false</code>.</p>
+
+    <h2 id="isolation">Container isolation</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Control</th><th>Runtime container</th><th>Install container</th></tr></thead>
+        <tbody>
+          <tr><td>Privileged</td><td class="badge ok">never</td><td class="badge ok">never</td></tr>
+          <tr><td>Capabilities</td><td>dropped</td><td>dropped</td></tr>
+          <tr><td>no-new-privileges</td><td>enabled</td><td>enabled</td></tr>
+          <tr><td>Memory / swap</td><td>enforced</td><td>install-limited</td></tr>
+          <tr><td>CPU quota</td><td>enforced</td><td>install-limited</td></tr>
+          <tr><td>PID limit</td><td>enforced</td><td>enforced</td></tr>
+          <tr><td>Bind mounts</td><td>server volume only</td><td>server volume only</td></tr>
+          <tr><td>Network</td><td>bridge, allocated ports</td><td>egress for package downloads</td></tr>
+          <tr><td>Lifetime</td><td>persistent</td><td>removed after install</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Disk usage is measured from the volume, not from the container's writable layer; the daemon reports it with the rest of the server statistics. The egg's <code>file_denylist</code> is enforced by every write path.</p>
+
+    <h2 id="resource-use">Resource usage</h2>
+    <p>The daemon does no per-server polling while idle. A console or statistics socket opens the required Docker stream once and closes it when the last subscriber disconnects. The dashboard obtains aggregate statistics in one request per node, not one per server.</p>
+    <ul>
+      <li>Idle target: under 50 MB resident memory with a small number of servers.</li>
+      <li>No database connection, no background queue, no cron.</li>
+      <li>Installation runs only while a server is being provisioned.</li>
+      <li>Backups stream to disk while hashing; archives are never held in memory.</li>
+    </ul>
+    <div class="code" data-lang="bash"><pre><code>ps -o pid,rss,cmd -C ferrite-daemon
+journalctl -u ferrite-daemon --since "1 hour ago" | grep -E "WARN|ERROR"</code></pre></div>
+
+    <h2 id="operations">Operations</h2>
+    <h3>Restarting safely</h3>
+    <p>Containers are Docker-managed and keep running when the daemon restarts. After startup the panel re-syncs every server on the node; no data is lost.</p>
+    <div class="code" data-lang="bash"><pre><code>systemctl restart ferrite-daemon
+systemctl status ferrite-daemon --no-pager
+journalctl -u ferrite-daemon -n 100 --no-pager</code></pre></div>
+
+    <h3>Removing a node</h3>
+    <p>Transfer or delete every server on the node before deleting it in the panel. Then stop the service and remove the data directory:</p>
+    <div class="code" data-lang="bash"><pre><code>systemctl disable --now ferrite-daemon
+rm -rf /var/lib/ferrite /etc/ferrite
+rm -f /usr/local/bin/ferrite-daemon /etc/systemd/system/ferrite-daemon.service
+systemctl daemon-reload</code></pre></div>
+
+    <h3>Certificate rotation</h3>
+    <p>Stop the daemon, remove <code>/etc/ferrite/tls/cert.pem</code> and <code>key.pem</code>, start it again, then copy the new fingerprint into the node record. Containers are unaffected.</p>
+
+    <nav class="pager">
+      <a href="eggs.html"><span class="dir">Previous</span><span class="name">Egg compatibility</span></a>
+      <a class="next" href="api.html"><span class="dir">Next</span><span class="name">API reference</span></a>
+    </nav>
+
+    <footer class="site-footer">
+      <span>© 2026 Ferrite Contributors</span>
+      <span>MIT licensed</span>
+      <span class="spacer"></span>
+      <a href="index.html">Docs</a>
+      <a href="api.html">API</a>
+      <a href="faq.html">FAQ</a>
+    </footer>
+  </div>
+</main>
+<script src="assets/app.js"></script>
+</body>
+</html>

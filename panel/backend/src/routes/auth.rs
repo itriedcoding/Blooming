@@ -1,0 +1,386 @@
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use axum::extract::{Path, State};
+use axum::http::HeaderMap;
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use axum_extra::extract::cookie::CookieJar;
+use chrono::Utc;
+use serde::Deserialize;
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::auth::{
+    clear_session_cookie, create_session, hash_password, session_cookie, verify_password,
+    AuthedUser, SESSION_COOKIE,
+};
+use crate::crypto::sha256_hex;
+use crate::error::{ApiError, ApiResult};
+use crate::helpers;
+use crate::models::{Session, User};
+use crate::state::AppState;
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/auth/login", post(login))
+        .route("/auth/logout", post(logout))
+        .route("/auth/me", get(me))
+        .route("/auth/password", post(change_password))
+        .route("/auth/sessions", get(list_sessions))
+        .route("/auth/sessions/{id}", delete(delete_session))
+}
+
+#[derive(Deserialize)]
+pub struct LoginRequest {
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub user: Option<String>,
+    pub password: String,
+}
+
+fn dummy_hash() -> &'static str {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| {
+        crate::crypto::hash_password_blocking("ferrite-timing-equaliser")
+            .unwrap_or_else(|_| "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$Zm9vYmFy".into())
+    })
+}
+
+async fn login(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    jar: CookieJar,
+    Json(request): Json<LoginRequest>,
+) -> ApiResult<(CookieJar, Json<serde_json::Value>)> {
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    state
+        .limiter
+        .check("login", &ip, 8, Duration::from_secs(60))
+        .await?;
+
+    let identifier = request
+        .username
+        .or(request.email)
+        .or(request.user)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if identifier.is_empty() || request.password.is_empty() {
+        return Err(ApiError::validation("username and password are required"));
+    }
+    if request.password.len() > 512 {
+        return Err(ApiError::unauthorized("invalid credentials"));
+    }
+
+    let user = sqlx::query_as::<_, User>(
+        "select id, uuid, username, email, name_first, name_last, password_hash,
+                is_admin, root_admin, suspended, server_limit, memory_limit_mb,
+                disk_limit_mb, cpu_limit, created_at, updated_at
+         from users
+         where lower(email) = lower($1) or username = $1
+         limit 1",
+    )
+    .bind(&identifier)
+    .fetch_optional(&state.db)
+    .await?;
+
+    let (user, password_valid) = match user {
+        Some(user) => {
+            let valid = verify_password(user.password_hash.clone(), request.password.clone()).await;
+            (Some(user), valid)
+        }
+        None => {
+            // Equalise timing so account enumeration is harder.
+            let _ = verify_password(dummy_hash().to_string(), request.password.clone()).await;
+            (None, false)
+        }
+    };
+
+    let Some(user) = user.filter(|_| password_valid) else {
+        helpers::audit(
+            &state.db,
+            None,
+            "auth.login_failed",
+            "user",
+            &identifier,
+            json!({}),
+            &ip,
+        )
+        .await;
+        return Err(ApiError::unauthorized("invalid credentials"));
+    };
+
+    if user.suspended {
+        return Err(ApiError::forbidden("this account is suspended"));
+    }
+
+    let (token, session) = create_session(
+        &state.db,
+        user.id,
+        &ip,
+        &helpers::user_agent(&headers),
+        state.cfg.session_lifetime_hours,
+    )
+    .await?;
+
+    helpers::audit(
+        &state.db,
+        Some(&user),
+        "auth.login",
+        "user",
+        user.id,
+        json!({ "session": session.id }),
+        &ip,
+    )
+    .await;
+
+    let cookie = session_cookie(&state.cfg, token, state.cfg.session_lifetime_hours);
+    Ok((
+        jar.add(cookie),
+        Json(json!({
+            "data": {
+                "user": user,
+                "permissions": {
+                    "admin": user.is_admin || user.root_admin,
+                    "root_admin": user.root_admin,
+                }
+            }
+        })),
+    ))
+}
+
+async fn logout(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    jar: CookieJar,
+) -> ApiResult<(CookieJar, Json<serde_json::Value>)> {
+    if let Some(cookie) = jar.get(SESSION_COOKIE) {
+        let hash = sha256_hex(cookie.value().as_bytes());
+        sqlx::query("delete from sessions where token_hash = $1")
+            .bind(hash)
+            .execute(&state.db)
+            .await?;
+    }
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::audit(&state.db, None, "auth.logout", "user", "", json!({}), &ip).await;
+    Ok((
+        jar.remove(clear_session_cookie()),
+        Json(json!({ "data": true })),
+    ))
+}
+
+async fn me(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Json<serde_json::Value>> {
+    let server_count: i64 = sqlx::query_scalar(
+        "select count(*) from servers s
+         where s.owner_id = $1 or $2
+            or exists (select 1 from server_subusers su where su.server_id = s.id and su.user_id = $1)",
+    )
+    .bind(auth.user.id)
+    .bind(auth.user.is_admin || auth.user.root_admin)
+    .fetch_one(&state.db)
+    .await?;
+    let maintenance = setting_bool(&state, "maintenance_mode").await;
+    let panel_name = setting_string(&state, "panel_name")
+        .await
+        .unwrap_or_else(|| "Ferrite".into());
+
+    Ok(Json(json!({
+        "data": {
+            "user": auth.user,
+            "permissions": {
+                "admin": auth.user.is_admin || auth.user.root_admin,
+                "root_admin": auth.user.root_admin,
+            },
+            "servers": server_count,
+            "panel": {
+                "name": panel_name,
+                "maintenance": maintenance,
+            }
+        }
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct PasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+pub async fn change_password(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    auth: AuthedUser,
+    Json(request): Json<PasswordRequest>,
+) -> ApiResult<Json<serde_json::Value>> {
+    if !verify_password(
+        auth.user.password_hash.clone(),
+        request.current_password.clone(),
+    )
+    .await
+    {
+        return Err(ApiError::forbidden("current password is incorrect"));
+    }
+    if request.new_password.len() < 8 {
+        return Err(ApiError::validation(
+            "new password must be at least 8 characters",
+        ));
+    }
+    if request.new_password.len() > 512 {
+        return Err(ApiError::validation("new password is too long"));
+    }
+    let hash = hash_password(&request.new_password).await?;
+    sqlx::query("update users set password_hash = $1, updated_at = now() where id = $2")
+        .bind(hash)
+        .bind(auth.user.id)
+        .execute(&state.db)
+        .await?;
+
+    if let crate::auth::AuthMethod::Session(session_id) = auth.method {
+        sqlx::query("delete from sessions where user_id = $1 and id <> $2")
+            .bind(auth.user.id)
+            .bind(session_id)
+            .execute(&state.db)
+            .await?;
+    } else {
+        sqlx::query("delete from sessions where user_id = $1")
+            .bind(auth.user.id)
+            .execute(&state.db)
+            .await?;
+    }
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "auth.password_changed",
+        "user",
+        auth.user.id,
+        json!({}),
+        &ip,
+    )
+    .await;
+
+    Ok(Json(json!({ "data": true })))
+}
+
+async fn list_sessions(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+) -> ApiResult<Json<serde_json::Value>> {
+    let sessions = sqlx::query_as::<_, Session>(
+        "select id, user_id, token_hash, ip, user_agent, created_at, expires_at
+         from sessions where user_id = $1 and expires_at > now()
+         order by created_at desc",
+    )
+    .bind(auth.user.id)
+    .fetch_all(&state.db)
+    .await?;
+
+    let current = match auth.method {
+        crate::auth::AuthMethod::Session(id) => Some(id),
+        _ => None,
+    };
+    let data: Vec<_> = sessions
+        .into_iter()
+        .map(|session| {
+            json!({
+                "id": session.id,
+                "ip": session.ip,
+                "user_agent": session.user_agent,
+                "created_at": session.created_at,
+                "expires_at": session.expires_at,
+                "current": current == Some(session.id),
+            })
+        })
+        .collect();
+    Ok(Json(helpers::ok(data)))
+}
+
+async fn delete_session(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path(id): Path<String>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let session_id = Uuid::parse_str(&id).map_err(|_| ApiError::not_found("session not found"))?;
+    let result = sqlx::query("delete from sessions where id = $1 and user_id = $2")
+        .bind(session_id)
+        .bind(auth.user.id)
+        .execute(&state.db)
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(ApiError::not_found("session not found"));
+    }
+    Ok(Json(json!({ "data": true })))
+}
+
+pub async fn setting_string(state: &AppState, key: &str) -> Option<String> {
+    sqlx::query_scalar::<_, serde_json::Value>("select value from settings where key = $1")
+        .bind(key)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|value| value.as_str().map(str::to_string))
+}
+
+pub async fn setting_bool(state: &AppState, key: &str) -> bool {
+    sqlx::query_scalar::<_, serde_json::Value>("select value from settings where key = $1")
+        .bind(key)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+}
+
+pub async fn settings_map(state: &AppState) -> serde_json::Value {
+    let rows = sqlx::query_as::<_, (String, serde_json::Value)>(
+        "select key, value from settings order by key",
+    )
+    .fetch_all(&state.db)
+    .await
+    .unwrap_or_default();
+    let mut map = serde_json::Map::new();
+    for (key, value) in rows {
+        map.insert(key, value);
+    }
+    serde_json::Value::Object(map)
+}
+
+/// Used by the scheduler and console proxy to avoid serving suspended or
+/// maintenance-blocked servers.
+pub async fn ensure_server_usable(
+    state: &AppState,
+    user: &User,
+    server: &crate::models::Server,
+) -> ApiResult<()> {
+    if server.suspended {
+        return Err(ApiError::conflict("server is suspended"));
+    }
+    if server.install_status != "success" {
+        return Err(ApiError::conflict("server installation has not completed"));
+    }
+    if !(user.is_admin || user.root_admin) {
+        let maintenance = setting_bool(state, "maintenance_mode").await;
+        if maintenance {
+            return Err(ApiError::unavailable(
+                "the panel is in maintenance mode; server controls are disabled",
+            ));
+        }
+    }
+    let node_maintenance: Option<bool> =
+        sqlx::query_scalar("select maintenance from nodes where id = $1")
+            .bind(server.node_id)
+            .fetch_optional(&state.db)
+            .await?;
+    if node_maintenance.unwrap_or(false) {
+        return Err(ApiError::conflict("the node is in maintenance mode"));
+    }
+    let _ = Utc::now();
+    Ok(())
+}

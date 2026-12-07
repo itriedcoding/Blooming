@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ferrite — Lightweight game server management</title>
+<meta name="description" content="Ferrite is a lightweight, Rust-powered game server control panel with universal Pterodactyl egg compatibility and a daemon that idles under 50 MB.">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+</head>
+<body data-page="index">
+<header class="site-header">
+  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <div class="header-search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
+  </div>
+  <div class="header-links">
+    <a href="installation.html">Install</a>
+    <a href="api.html">API</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub</a>
+  </div>
+  <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+</header>
+
+<div class="sidebar-overlay"></div>
+<aside class="sidebar" aria-label="Documentation navigation">
+  <div class="sidebar-search">
+    <input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation">
+  </div>
+  <div class="sidebar-group" data-group="start">
+    <div class="sidebar-title">Getting started</div>
+    <a href="index.html" data-nav="index">Introduction</a>
+    <a href="installation.html" data-nav="installation">Installation</a>
+    <a href="faq.html" data-nav="faq">FAQ</a>
+  </div>
+  <div class="sidebar-group" data-group="platform">
+    <div class="sidebar-title">Platform</div>
+    <a href="architecture.html" data-nav="architecture">Architecture</a>
+    <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
+    <a href="daemon.html" data-nav="daemon">Daemon</a>
+    <a href="api.html" data-nav="api">API reference</a>
+  </div>
+  <div class="sidebar-group" data-group="resources">
+    <div class="sidebar-title">Resources</div>
+    <a href="architecture.html#performance">Performance budget</a>
+    <a href="installation.html#troubleshooting">Troubleshooting</a>
+    <a href="installation.html#backups">Backup &amp; restore</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
+  </div>
+  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+</aside>
+
+<main class="shell">
+  <div class="content">
+    <section class="hero">
+      <div class="eyebrow"><span class="dot"></span>v1.0.0 — Rust control plane + node daemon</div>
+      <h1>Game infrastructure,<br>without the weight.</h1>
+      <p class="lead">
+        Ferrite is a Pterodactyl-shaped control plane built from scratch in Rust. It manages
+        Docker game servers across any number of nodes, imports your existing egg collection
+        unchanged, and runs a daemon small enough to forget about.
+      </p>
+      <div class="hero-actions">
+        <a class="btn primary" href="installation.html">Install the panel</a>
+        <a class="btn" href="architecture.html">Read the architecture</a>
+      </div>
+
+      <div class="hero-panel">
+        <div class="hero-panel-bar">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span class="title">ferrite-daemon — example session</span>
+          <span class="right">● healthy</span>
+        </div>
+        <div class="hero-panel-body">
+          <pre><code>$ ferrite-daemon --config /etc/ferrite/config.toml
+ INFO daemon: listening on 0.0.0.0:8443 (tls)
+ INFO daemon: sftp listening on 0.0.0.0:2022
+ INFO system: docker 27.3.1 · cgroups v2 · 8 cores
+ INFO sync: 3 servers reconciled (2 running, 1 offline)
+ INFO stats: aggregated 2 containers
+ INFO panel: heartbeat ok</code></pre>
+          <div class="hero-side">
+            <div class="hero-side-row"><span class="k">RSS target</span><span class="v">&lt; 50 MB</span></div>
+            <div class="hero-side-row"><span class="k">idle polling</span><span class="v">none</span></div>
+            <div class="hero-side-row"><span class="k">servers</span><span class="v">3</span></div>
+            <div class="hero-side-row"><span class="k">containers</span><span class="v">2</span></div>
+            <div class="hero-side-row"><span class="k">panel sync</span><span class="v">desired state</span></div>
+            <div class="hero-side-row"><span class="k">database</span><span class="v">none</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="kpis" style="margin-top:34px">
+      <div class="kpi"><div class="value">&lt; 50 MB</div><div class="label">daemon idle target</div></div>
+      <div class="kpi"><div class="value">0</div><div class="label">daemon databases</div></div>
+      <div class="kpi"><div class="value">raw JSON</div><div class="label">preserved on export</div></div>
+      <div class="kpi"><div class="value">2</div><div class="label">binaries to run</div></div>
+    </div>
+
+    <h2 id="what">What Ferrite is</h2>
+    <p>
+      The panel owns users, permissions, nodes, allocations, eggs and the desired state of every
+      server. The daemon turns that desired state into containers. Nothing is duplicated: the
+      daemon keeps no database, and the panel never talks to Docker. Restart either side and the
+      platform reconciles itself.
+    </p>
+    <div class="feature-grid">
+      <div class="feature"><div class="num">01</div><h3>Universal egg compatibility</h3><p>Import single eggs, collections or a GitHub repository. Unknown fields survive export byte-for-byte.</p></div>
+      <div class="feature"><div class="num">02</div><h3>Event-driven monitoring</h3><p>One Docker stats stream per open console, aggregated per node and cached for three seconds. No polling army.</p></div>
+      <div class="feature"><div class="num">03</div><h3>Real isolation</h3><p>cgroups v2 limits, dropped capabilities, no new privileges, pinned allocations and volumes confined to one server.</p></div>
+      <div class="feature"><div class="num">04</div><h3>Files and SFTP</h3><p>Streamed uploads, archive extraction with zip-slip protection, and a per-server SFTP endpoint on port 2022.</p></div>
+      <div class="feature"><div class="num">05</div><h3>Transfers between nodes</h3><p>Move a live server volume between nodes with a verified archive, then reconcile the destination.</p></div>
+      <div class="feature"><div class="num">06</div><h3>Audit everything</h3><p>Administrative mutations write audit records; every power action, file edit and backup lands in server activity.</p></div>
+    </div>
+
+    <h2 id="diagram">How the pieces fit</h2>
+    <figure class="diagram">
+      <svg viewBox="0 0 860 330" role="img" aria-label="Diagram: browser talks to the Ferrite panel over HTTPS and WebSocket; the panel talks to the node daemon over pinned TLS; the daemon controls Docker containers.">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 0 L10 5 L0 10 z" fill="#5a5a5a"/>
+          </marker>
+          <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#121212" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect x="0" y="0" width="860" height="330" fill="url(#grid)" opacity="0.7"/>
+        <rect x="24" y="96" width="180" height="134" rx="6" fill="#0d0d0d" stroke="#2a2a2a"/>
+        <text x="44" y="126" fill="#f2f2f3" font-family="monospace" font-size="13">Browser</text>
+        <text x="44" y="150" fill="#7d7d83" font-family="monospace" font-size="10.5">React · TanStack Query</text>
+        <text x="44" y="168" fill="#7d7d83" font-family="monospace" font-size="10.5">Zustand · xterm.js</text>
+        <text x="44" y="196" fill="#5c5c61" font-family="monospace" font-size="10">session cookie / API key</text>
+
+        <rect x="304" y="72" width="228" height="182" rx="6" fill="#0d0d0d" stroke="#333"/>
+        <text x="326" y="102" fill="#f2f2f3" font-family="monospace" font-size="13">ferrite-panel</text>
+        <text x="326" y="126" fill="#7d7d83" font-family="monospace" font-size="10.5">axum · sqlx · tokio</text>
+        <text x="326" y="150" fill="#7d7d83" font-family="monospace" font-size="10.5">REST + WebSocket</text>
+        <text x="326" y="174" fill="#7d7d83" font-family="monospace" font-size="10.5">job worker · scheduler</text>
+        <text x="326" y="198" fill="#7d7d83" font-family="monospace" font-size="10.5">egg parser · RBAC</text>
+        <text x="326" y="228" fill="#5c5c61" font-family="monospace" font-size="10">PostgreSQL · Redis</text>
+
+        <rect x="640" y="46" width="196" height="120" rx="6" fill="#0d0d0d" stroke="#2a2a2a"/>
+        <text x="660" y="76" fill="#f2f2f3" font-family="monospace" font-size="13">ferrite-daemon</text>
+        <text x="660" y="100" fill="#7d7d83" font-family="monospace" font-size="10.5">Docker API · TLS</text>
+        <text x="660" y="118" fill="#7d7d83" font-family="monospace" font-size="10.5">cgroups v2 · SFTP</text>
+        <text x="660" y="144" fill="#5c5c61" font-family="monospace" font-size="10">no database</text>
+
+        <rect x="640" y="216" width="196" height="88" rx="6" fill="#0b0b0b" stroke="#232323"/>
+        <text x="660" y="244" fill="#d9d9de" font-family="monospace" font-size="12">Containers</text>
+        <text x="660" y="266" fill="#7d7d83" font-family="monospace" font-size="10.5">game · bot · database</text>
+        <text x="660" y="284" fill="#7d7d83" font-family="monospace" font-size="10.5">one volume per server</text>
+
+        <line x1="204" y1="150" x2="298" y2="150" stroke="#5a5a5a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="298" y1="178" x2="204" y2="178" stroke="#3d3d3d" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="214" y="140" fill="#6c6c72" font-family="monospace" font-size="9.5">HTTPS + WS</text>
+        <text x="214" y="196" fill="#6c6c72" font-family="monospace" font-size="9.5">events</text>
+
+        <line x1="532" y1="128" x2="634" y2="108" stroke="#5a5a5a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="634" y1="140" x2="532" y2="160" stroke="#3d3d3d" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="548" y="98" fill="#6c6c72" font-family="monospace" font-size="9.5">pinned TLS</text>
+        <text x="542" y="180" fill="#6c6c72" font-family="monospace" font-size="9.5">status callbacks</text>
+
+        <line x1="738" y1="166" x2="738" y2="210" stroke="#5a5a5a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="750" y="192" fill="#6c6c72" font-family="monospace" font-size="9.5">/var/run/docker.sock</text>
+      </svg>
+      <figcaption>Panel and daemon never share a database. The daemon is disposable and rebuilds itself from desired state.</figcaption>
+    </figure>
+
+    <h2 id="quickstart">Quickstart</h2>
+    <p>On a fresh Debian 12 or Ubuntu 22.04/24.04 host:</p>
+    <div class="code" data-lang="bash"><pre><code>curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/install-panel.sh \
+  | sudo bash -s -- --domain panel.example.com
+
+# then, on the node that will run containers
+curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/install-daemon.sh \
+  | sudo bash -s -- \
+    --panel-url https://panel.example.com \
+    --node-id &lt;node-uuid&gt; \
+    --token &lt;daemon-token&gt;</code></pre></div>
+    <div class="callout">
+      <div class="callout-title">From source instead</div>
+      <p>The scripts above accept <code>--from-source</code> when no release binary is published. See <a href="installation.html#from-source">installation from source</a> for the exact toolchain and build commands.</p>
+    </div>
+
+    <h2 id="compare">Compared to running Pterodactyl</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Concern</th><th>Ferrite</th><th>Typical Pterodactyl install</th></tr></thead>
+        <tbody>
+          <tr><td>Panel</td><td>One Rust binary + static frontend</td><td>PHP-FPM, Nginx, Laravel, queue worker, cron</td></tr>
+          <tr><td>Node daemon</td><td>One Rust binary, no database</td><td>Go daemon with local state</td></tr>
+          <tr><td>Console and stats</td><td>One stream per open console</td><td>Persistent per-server sockets and polling</td></tr>
+          <tr><td>Eggs</td><td>Import/export preserves raw JSON</td><td>Native format, import/export available</td></tr>
+          <tr><td>Idle processes</td><td>panel + daemon</td><td>panel, php-fpm pool, queue worker, cron, daemon</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">Ferrite implements the same architecture independently. It is not affiliated with Pterodactyl or its authors.</p>
+
+    <footer class="site-footer">
+      <span>© 2026 Ferrite Contributors</span>
+      <span>MIT licensed</span>
+      <span class="spacer"></span>
+      <a href="installation.html">Installation</a>
+      <a href="api.html">API</a>
+      <a href="faq.html">FAQ</a>
+    </footer>
+  </div>
+</main>
+<script src="assets/app.js"></script>
+</body>
+</html>

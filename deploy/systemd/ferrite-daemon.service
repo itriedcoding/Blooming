@@ -1,0 +1,30 @@
+[Unit]
+Description=Ferrite Daemon
+Documentation=https://github.com/itriedcoding/Blooming
+After=network-online.target docker.service
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/var/lib/ferrite
+ExecStart=/usr/local/bin/ferrite-daemon --config /etc/ferrite/config.toml
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+# The daemon needs the Docker socket. Keep host exposure minimal everywhere else.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/ferrite /etc/ferrite /var/log/ferrite
+LimitNOFILE=65535
+LimitNPROC=infinity
+TasksMax=infinity
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

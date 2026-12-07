@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  backend:
+    name: Rust checks and tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+
+      - name: Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --all-targets
+        env:
+          # Unit tests must not depend on a live database. Integration tests
+          # that need PostgreSQL skip themselves when this is absent.
+          DATABASE_URL: ""
+
+  eggs:
+    name: Egg compatibility fixtures
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+
+      - name: Import and export every fixture egg
+        run: cargo test -p ferrite-panel --test eggs_compat -- --nocapture
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: panel/frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck --if-present
+
+      - name: Build
+        run: npm run build
+
+  scripts-and-docs:
+    name: Scripts and documentation
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Syntax-check shell scripts
+        run: |
+          set -euo pipefail
+          for file in scripts/*.sh; do
+            echo "bash -n ${file}"
+            bash -n "${file}"
+          done
+
+      - name: Check documentation links and anchors
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          root = pathlib.Path("docs")
+          pages = {p.name: p for p in root.glob("*.html")}
+          failures = []
+
+          for page in pages.values():
+              text = page.read_text(encoding="utf-8")
+              for href in re.findall(r'(?:href|src)="([^"]+)"', text):
+                  if href.startswith(("http://", "https://", "mailto:", "data:", "#")):
+                      continue
+                  target, _, anchor = href.partition("#")
+                  target = target.split("?")[0]
+                  if not target:
+                      target = page.name
+                  candidate = (root / target).resolve()
+                  if not candidate.exists():
+                      failures.append(f"{page.name}: missing {href}")
+                      continue
+                  if anchor and candidate.suffix == ".html":
+                      body = candidate.read_text(encoding="utf-8")
+                      if f'id="{anchor}"' not in body:
+                          failures.append(f"{page.name}: missing anchor #{anchor} in {target}")
+
+          if failures:
+              print("\n".join(failures))
+              sys.exit(1)
+          print(f"checked {len(pages)} pages")
+          PY

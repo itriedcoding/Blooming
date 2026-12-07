@@ -1,0 +1,80 @@
+# Ferrite panel stack. The node daemon is installed on the host, never in a
+# container: it needs Docker and must not share the host socket.
+#
+#   export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+#   export APP_KEY="$(openssl rand -base64 32)"
+#   export BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -base64 18)"
+#   export APP_URL="https://panel.example.com"
+#   docker compose -f deploy/docker-compose.yml up -d --build
+
+name: ferrite
+
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ferrite
+      POSTGRES_USER: ferrite
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD before starting}
+    volumes:
+      - ferrite-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ferrite -d ferrite"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [ferrite]
+
+  cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    volumes:
+      - ferrite-cache:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [ferrite]
+
+  panel:
+    build:
+      context: ..
+      dockerfile: panel/backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      APP_KEY: ${APP_KEY:?set APP_KEY before starting}
+      DATABASE_URL: postgres://ferrite:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD before starting}@database:5432/ferrite
+      REDIS_URL: redis://cache:6379
+      BIND_ADDR: 0.0.0.0:3000
+      FRONTEND_DIR: /app/frontend
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?set BOOTSTRAP_ADMIN_PASSWORD before starting}
+      TRUST_PROXY: "true"
+      RUST_LOG: ${RUST_LOG:-ferrite_panel=info,tower_http=warn}
+    ports:
+      - "${PANEL_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/127.0.0.1/3000' || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    networks: [ferrite]
+
+volumes:
+  ferrite-db:
+  ferrite-cache:
+
+networks:
+  ferrite:
+    driver: bridge

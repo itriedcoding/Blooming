@@ -1,0 +1,860 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowRightLeft,
+  ExternalLink,
+  Pencil,
+  Plus,
+  Power,
+  RefreshCw,
+  Server as ServerIcon,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
+import { api, ApiError } from "@/lib/api";
+import { formatMegabytes, formatRelative, serverAddress } from "@/lib/utils";
+import type { ServerSummary } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorNotice,
+  LoadingTable,
+  PageHeader,
+  Pagination,
+  SearchField,
+  Spinner,
+  StatusBadge,
+} from "@/components/common";
+
+const statuses = ["running", "starting", "stopping", "offline", "installing", "suspended"];
+
+function message(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
+}
+
+interface CreateForm {
+  name: string;
+  description: string;
+  ownerId: string;
+  nodeId: string;
+  eggId: string;
+  allocationId: string;
+  memory: string;
+  disk: string;
+  cpu: string;
+  swap: string;
+  io: string;
+  pids: string;
+  backups: string;
+}
+
+const emptyCreate: CreateForm = {
+  name: "",
+  description: "",
+  ownerId: "",
+  nodeId: "",
+  eggId: "",
+  allocationId: "",
+  memory: "1024",
+  disk: "5120",
+  cpu: "100",
+  swap: "0",
+  io: "500",
+  pids: "256",
+  backups: "3",
+};
+
+export default function AdminServersPage() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+
+  const ownerFilter = params.get("owner") ?? "";
+  const nodeFilter = params.get("node_id") ?? "";
+  const statusFilter = params.get("status") ?? "";
+  const newParam = params.get("new") === "1";
+
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [form, setForm] = useState<CreateForm>(emptyCreate);
+  const [editing, setEditing] = useState<ServerSummary | null>(null);
+  const [editForm, setEditForm] = useState({ memory: "", disk: "", cpu: "", swap: "", io: "", pids: "", backups: "" });
+  const [transferring, setTransferring] = useState<ServerSummary | null>(null);
+  const [transferNode, setTransferNode] = useState("");
+  const [transferAllocation, setTransferAllocation] = useState("");
+
+  const setParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+    setPage(1);
+  };
+
+  useEffect(() => {
+    if (newParam) setCreateOpen(true);
+  }, [newParam]);
+
+  const closeCreate = () => {
+    setCreateOpen(false);
+    setForm(emptyCreate);
+    if (params.get("new")) {
+      const next = new URLSearchParams(params);
+      next.delete("new");
+      setParams(next, { replace: true });
+    }
+  };
+
+  const servers = useQuery({
+    queryKey: ["admin-servers", page, search, nodeFilter, ownerFilter, statusFilter],
+    queryFn: async () =>
+      api.admin.servers({
+        page,
+        per_page: 20,
+        search,
+        node_id: nodeFilter || undefined,
+        owner_id: ownerFilter || undefined,
+        status: statusFilter || undefined,
+      }),
+  });
+
+  const nodes = useQuery({
+    queryKey: ["admin-nodes"],
+    queryFn: async () => (await api.admin.nodes()).data,
+  });
+
+  const users = useQuery({
+    queryKey: ["admin-users-all"],
+    queryFn: async () => (await api.admin.users({ per_page: 100 })).data,
+  });
+
+  const eggs = useQuery({
+    queryKey: ["admin-eggs-all"],
+    queryFn: async () => (await api.admin.eggs({ per_page: 100 })).data,
+    enabled: createOpen,
+  });
+
+  const allocations = useQuery({
+    queryKey: ["admin-allocations-free", form.nodeId],
+    queryFn: async () =>
+      (await api.admin.allocations(form.nodeId, { free: true, per_page: 100 })).data,
+    enabled: createOpen && Boolean(form.nodeId),
+  });
+
+  const transferAllocations = useQuery({
+    queryKey: ["admin-allocations-free", transferNode],
+    queryFn: async () =>
+      (await api.admin.allocations(transferNode, { free: true, per_page: 100 })).data,
+    enabled: Boolean(transferNode),
+  });
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ["admin-servers"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-stats"] });
+    void queryClient.invalidateQueries({ queryKey: ["servers"] });
+  };
+
+  const createServer = useMutation({
+    mutationFn: () =>
+      api.admin.createServer({
+        name: form.name.trim(),
+        description: form.description.trim(),
+        owner_id: form.ownerId,
+        node_id: form.nodeId,
+        egg_id: form.eggId,
+        allocation_id: form.allocationId || undefined,
+        memory_mb: Number(form.memory),
+        disk_mb: Number(form.disk),
+        cpu_percent: Number(form.cpu),
+        swap_mb: Number(form.swap) || 0,
+        io_weight: Number(form.io) || 500,
+        pids_limit: Number(form.pids) || 256,
+        backup_limit: Number(form.backups) || 0,
+      }),
+    onSuccess: (result) => {
+      toast.success("Server created; installation queued");
+      invalidate();
+      closeCreate();
+      navigate(`/servers/${result.data.uuid}`);
+    },
+    onError: (error) => toast.error(message(error, "Unable to create server")),
+  });
+
+  const updateServer = useMutation({
+    mutationFn: () => {
+      if (!editing) throw new Error("No server selected");
+      return api.admin.updateServer(editing.uuid, {
+        memory_mb: Number(editForm.memory),
+        disk_mb: Number(editForm.disk),
+        cpu_percent: Number(editForm.cpu),
+        swap_mb: Number(editForm.swap) || 0,
+        io_weight: Number(editForm.io) || 500,
+        pids_limit: Number(editForm.pids) || 256,
+        backup_limit: Number(editForm.backups) || 0,
+      });
+    },
+    onSuccess: (result) => {
+      const sync = result.meta?.node_sync;
+      if (sync && sync !== "ok") toast.warning(`Saved, but node sync failed: ${sync}`);
+      else toast.success("Server limits updated");
+      setEditing(null);
+      invalidate();
+    },
+    onError: (error) => toast.error(message(error, "Unable to update server")),
+  });
+
+  const suspend = useMutation({
+    mutationFn: (server: ServerSummary) =>
+      server.suspended ? api.admin.unsuspend(server.uuid) : api.admin.suspend(server.uuid),
+    onSuccess: (_result, server) => {
+      toast.success(server.suspended ? "Server unsuspended" : "Server suspended");
+      invalidate();
+    },
+    onError: (error) => toast.error(message(error, "Unable to change suspension")),
+  });
+
+  const reinstall = useMutation({
+    mutationFn: (uuid: string) => api.admin.reinstall(uuid),
+    onSuccess: () => {
+      toast.success("Reinstall queued");
+      invalidate();
+    },
+    onError: (error) => toast.error(message(error, "Unable to reinstall server")),
+  });
+
+  const transfer = useMutation({
+    mutationFn: () => {
+      if (!transferring) throw new Error("No server selected");
+      return api.admin.transfer(transferring.uuid, {
+        node_id: transferNode,
+        allocation_id: transferAllocation,
+      });
+    },
+    onSuccess: () => {
+      toast.success("Transfer queued");
+      setTransferring(null);
+      setTransferNode("");
+      setTransferAllocation("");
+      invalidate();
+    },
+    onError: (error) => toast.error(message(error, "Unable to start transfer")),
+  });
+
+  const remove = useMutation({
+    mutationFn: (uuid: string) => api.admin.deleteServer(uuid),
+    onSuccess: () => {
+      toast.success("Server deleted");
+      invalidate();
+    },
+    onError: (error) => toast.error(message(error, "Unable to delete server")),
+  });
+
+  const list = servers.data?.data ?? [];
+  const meta = servers.data?.meta;
+  const nodeList = nodes.data ?? [];
+  const ownerList = users.data ?? [];
+  const allocationList = allocations.data ?? [];
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Administration"
+        title="Servers"
+        description="Every server on the fleet, with build limits, ownership and lifecycle controls."
+        actions={
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-3.5 w-3.5" /> New server
+          </Button>
+        }
+      />
+
+      <Card>
+        <div className="flex flex-col gap-2 border-b border-neutral-900 p-3 lg:flex-row lg:items-center">
+          <SearchField
+            value={search}
+            onChange={(value) => {
+              setSearch(value);
+              setPage(1);
+            }}
+            placeholder="Search name, UUID, owner…"
+            className="w-full lg:max-w-xs"
+          />
+          <div className="grid flex-1 grid-cols-3 gap-2">
+            <Select
+              value={nodeFilter || "all"}
+              onValueChange={(value) => setParam("node_id", value === "all" ? "" : value)}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="All nodes" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All nodes</SelectItem>
+                {nodeList.map((node) => (
+                  <SelectItem key={node.id} value={node.id}>
+                    {node.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={statusFilter || "all"}
+              onValueChange={(value) => setParam("status", value === "all" ? "" : value)}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="Any status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Any status</SelectItem>
+                {statuses.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {status}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={ownerFilter || "all"}
+              onValueChange={(value) => setParam("owner", value === "all" ? "" : value)}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="All owners" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All owners</SelectItem>
+                {ownerList.map((user) => (
+                  <SelectItem key={user.id} value={user.id}>
+                    {user.username}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {servers.isLoading ? (
+          <LoadingTable rows={7} columns={5} />
+        ) : servers.error ? (
+          <div className="p-3">
+            <ErrorNotice message={message(servers.error, "Unable to load servers")} />
+          </div>
+        ) : list.length === 0 ? (
+          <EmptyState
+            icon={<ServerIcon className="h-7 w-7" />}
+            title="No servers match"
+            description="Adjust the filters or create a new server."
+            action={
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus className="h-3.5 w-3.5" /> New server
+              </Button>
+            }
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Server</TableHead>
+                <TableHead>Owner</TableHead>
+                <TableHead>Node</TableHead>
+                <TableHead>Allocation</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Limits</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.map((server) => (
+                <TableRow key={server.uuid}>
+                  <TableCell>
+                    <Link
+                      to={`/servers/${server.uuid}`}
+                      className="block max-w-[200px] truncate text-[12.5px] font-medium text-neutral-100 hover:underline"
+                    >
+                      {server.name}
+                    </Link>
+                    <div className="font-mono text-[10px] text-neutral-600">{server.uuid_short}</div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="text-[11.5px] text-neutral-300">{server.owner.username}</div>
+                    <div className="text-[10px] text-neutral-600">{server.owner.email}</div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="text-[11.5px] text-neutral-300">{server.node.name}</div>
+                    <div className="text-[10px] text-neutral-600">{server.egg.name}</div>
+                  </TableCell>
+                  <TableCell>
+                    <span className="font-mono text-[11px] text-neutral-400">
+                      {serverAddress(server.allocation.ip, server.allocation.port)}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-col items-start gap-1">
+                      <StatusBadge status={server.suspended ? "suspended" : server.status} />
+                      {server.install_status !== "success" ? (
+                        <Badge
+                          variant={
+                            server.install_status === "failed"
+                              ? "danger"
+                              : server.install_status === "installing"
+                                ? "info"
+                                : "warning"
+                          }
+                        >
+                          install {server.install_status}
+                        </Badge>
+                      ) : null}
+                      {server.created_at ? (
+                        <span className="text-[9px] text-neutral-700">{formatRelative(server.created_at)}</span>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="text-[10.5px] leading-relaxed text-neutral-500">
+                      <div>
+                        {formatMegabytes(server.limits.memory_mb)} memory · {server.limits.cpu_percent}% CPU
+                      </div>
+                      <div>{formatMegabytes(server.limits.disk_mb)} disk</div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center justify-end gap-0.5">
+                      <Button variant="ghost" size="icon-sm" title="Open server" onClick={() => navigate(`/servers/${server.uuid}`)}>
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title="Edit limits"
+                        onClick={() => {
+                          setEditing(server);
+                          setEditForm({
+                            memory: String(server.limits.memory_mb),
+                            disk: String(server.limits.disk_mb),
+                            cpu: String(server.limits.cpu_percent),
+                            swap: String(server.limits.swap_mb),
+                            io: String(server.limits.io_weight),
+                            pids: String(server.limits.pids_limit),
+                            backups: String(server.feature_limits.backups),
+                          });
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title={server.suspended ? "Unsuspend" : "Suspend"}
+                        disabled={suspend.isPending}
+                        onClick={() => suspend.mutate(server)}
+                      >
+                        <Power className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title="Reinstall"
+                        disabled={reinstall.isPending}
+                        onClick={() => reinstall.mutate(server.uuid)}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title="Transfer"
+                        onClick={() => {
+                          setTransferring(server);
+                          setTransferNode("");
+                          setTransferAllocation("");
+                        }}
+                      >
+                        <ArrowRightLeft className="h-3.5 w-3.5" />
+                      </Button>
+                      <ConfirmDialog
+                        title="Delete server"
+                        description={`Delete ${server.name}? The container and its data on the node will be removed. This cannot be undone.`}
+                        confirmLabel="Delete server"
+                        pending={remove.isPending}
+                        onConfirm={() => remove.mutate(server.uuid)}
+                        trigger={
+                          <Button variant="ghost" size="icon-sm" title="Delete" aria-label="Delete server">
+                            <Trash2 className="h-3.5 w-3.5 text-red-400" />
+                          </Button>
+                        }
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+
+        {meta ? <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPage={setPage} /> : null}
+      </Card>
+
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          if (!open) closeCreate();
+        }}
+      >
+        <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Create server</DialogTitle>
+            <DialogDescription>
+              The server starts installing as soon as it is created. Capacity and owner limits are
+              validated against the selected node.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="server-name">Name</Label>
+              <Input
+                id="server-name"
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+                placeholder="Survival SMP"
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="server-desc">Description</Label>
+              <Textarea
+                id="server-desc"
+                value={form.description}
+                onChange={(event) => setForm({ ...form, description: event.target.value })}
+                placeholder="Optional notes for this server"
+                className="min-h-[60px]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Owner</Label>
+              <Select value={form.ownerId} onValueChange={(value) => setForm({ ...form, ownerId: value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select an account" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ownerList.map((user) => (
+                    <SelectItem key={user.id} value={user.id}>
+                      {user.username} · {user.server_count ?? 0}/{user.server_limit}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Node</Label>
+              <Select
+                value={form.nodeId}
+                onValueChange={(value) =>
+                  setForm({ ...form, nodeId: value, allocationId: "" })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a node" />
+                </SelectTrigger>
+                <SelectContent>
+                  {nodeList.map((node) => (
+                    <SelectItem key={node.id} value={node.id} disabled={node.maintenance}>
+                      {node.name} · {node.online ? "online" : "offline"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Egg</Label>
+              <Select value={form.eggId} onValueChange={(value) => setForm({ ...form, eggId: value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select an egg" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(eggs.data ?? []).map((egg) => (
+                    <SelectItem key={egg.id} value={egg.id}>
+                      {egg.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Allocation</Label>
+              <Select
+                value={form.allocationId || "auto"}
+                onValueChange={(value) =>
+                  setForm({ ...form, allocationId: value === "auto" ? "" : value })
+                }
+                disabled={!form.nodeId}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={form.nodeId ? "First free allocation" : "Select a node first"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">First free allocation</SelectItem>
+                  {allocationList.map((allocation) => (
+                    <SelectItem key={allocation.id} value={allocation.id}>
+                      {allocation.ip}:{allocation.port}
+                      {allocation.alias ? ` (${allocation.alias})` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <NumberField
+              label="Memory (MB)"
+              value={form.memory}
+              onChange={(value) => setForm({ ...form, memory: value })}
+            />
+            <NumberField
+              label="Disk (MB)"
+              value={form.disk}
+              onChange={(value) => setForm({ ...form, disk: value })}
+            />
+            <NumberField
+              label="CPU (%)"
+              value={form.cpu}
+              onChange={(value) => setForm({ ...form, cpu: value })}
+            />
+            <NumberField
+              label="Swap (MB)"
+              value={form.swap}
+              onChange={(value) => setForm({ ...form, swap: value })}
+            />
+            <NumberField
+              label="IO weight"
+              value={form.io}
+              onChange={(value) => setForm({ ...form, io: value })}
+            />
+            <NumberField
+              label="PIDs limit"
+              value={form.pids}
+              onChange={(value) => setForm({ ...form, pids: value })}
+            />
+            <NumberField
+              label="Backup slots"
+              value={form.backups}
+              onChange={(value) => setForm({ ...form, backups: value })}
+            />
+          </div>
+
+          {createServer.error ? (
+            <ErrorNotice message={message(createServer.error, "Unable to create server")} />
+          ) : null}
+
+          <DialogFooter>
+            <Button variant="secondary" onClick={closeCreate}>
+              Cancel
+            </Button>
+            <Button
+              disabled={
+                createServer.isPending ||
+                !form.name.trim() ||
+                !form.ownerId ||
+                !form.nodeId ||
+                !form.eggId
+              }
+              onClick={() => createServer.mutate()}
+            >
+              {createServer.isPending ? <Spinner className="border-black/30 border-t-black" /> : null}
+              Create &amp; install
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit limits · {editing?.name}</DialogTitle>
+            <DialogDescription>
+              Changes are pushed to the node daemon immediately. The server may need a restart.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField
+              label="Memory (MB)"
+              value={editForm.memory}
+              onChange={(value) => setEditForm({ ...editForm, memory: value })}
+            />
+            <NumberField
+              label="Disk (MB)"
+              value={editForm.disk}
+              onChange={(value) => setEditForm({ ...editForm, disk: value })}
+            />
+            <NumberField
+              label="CPU (%)"
+              value={editForm.cpu}
+              onChange={(value) => setEditForm({ ...editForm, cpu: value })}
+            />
+            <NumberField
+              label="Swap (MB)"
+              value={editForm.swap}
+              onChange={(value) => setEditForm({ ...editForm, swap: value })}
+            />
+            <NumberField
+              label="IO weight"
+              value={editForm.io}
+              onChange={(value) => setEditForm({ ...editForm, io: value })}
+            />
+            <NumberField
+              label="PIDs limit"
+              value={editForm.pids}
+              onChange={(value) => setEditForm({ ...editForm, pids: value })}
+            />
+            <NumberField
+              label="Backup slots"
+              value={editForm.backups}
+              onChange={(value) => setEditForm({ ...editForm, backups: value })}
+            />
+          </div>
+          {updateServer.error ? (
+            <ErrorNotice message={message(updateServer.error, "Unable to update server")} />
+          ) : null}
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setEditing(null)}>
+              Cancel
+            </Button>
+            <Button disabled={updateServer.isPending} onClick={() => updateServer.mutate()}>
+              Save limits
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={transferring !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setTransferring(null);
+            setTransferNode("");
+            setTransferAllocation("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Transfer · {transferring?.name}</DialogTitle>
+            <DialogDescription>
+              The server is stopped, archived, moved to the target node and restored. Target capacity
+              is validated before the job is queued.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Target node</Label>
+              <Select
+                value={transferNode}
+                onValueChange={(value) => {
+                  setTransferNode(value);
+                  setTransferAllocation("");
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a node" />
+                </SelectTrigger>
+                <SelectContent>
+                  {nodeList
+                    .filter((node) => node.id !== transferring?.node.id)
+                    .map((node) => (
+                      <SelectItem key={node.id} value={node.id} disabled={node.maintenance}>
+                        {node.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Target allocation</Label>
+              <Select
+                value={transferAllocation}
+                onValueChange={setTransferAllocation}
+                disabled={!transferNode}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={transferNode ? "Select an allocation" : "Select a node first"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(transferAllocations.data ?? []).map((allocation) => (
+                    <SelectItem key={allocation.id} value={allocation.id}>
+                      {allocation.ip}:{allocation.port}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          {transfer.error ? <ErrorNotice message={message(transfer.error, "Transfer failed")} /> : null}
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setTransferring(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={transfer.isPending || !transferNode || !transferAllocation}
+              onClick={() => transfer.mutate()}
+            >
+              Start transfer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function NumberField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      <Input
+        type="number"
+        min={0}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  );
+}

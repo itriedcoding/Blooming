@@ -1,0 +1,39 @@
+[Unit]
+Description=Ferrite Panel
+Documentation=https://github.com/itriedcoding/Blooming
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+# The panel retries PostgreSQL on boot, so a hard Requires is intentionally omitted.
+
+[Service]
+Type=simple
+User=ferrite
+Group=ferrite
+WorkingDirectory=/var/lib/ferrite
+EnvironmentFile=/etc/ferrite/panel.env
+ExecStart=/usr/local/bin/ferrite-panel
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+KillSignal=SIGTERM
+
+# Hardening. The panel never needs Docker, a shell or writable system paths.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+ReadWritePaths=/var/lib/ferrite
+UMask=0077
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

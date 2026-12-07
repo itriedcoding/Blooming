@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: x86_64-unknown-linux-gnu
+
+jobs:
+  build:
+    name: Build release assets
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build binaries
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p ferrite-panel -p ferrite-daemon
+
+      - name: Build frontend
+        run: |
+          set -euo pipefail
+          npm --prefix panel/frontend ci --no-audit --no-fund
+          npm --prefix panel/frontend run build
+
+      - name: Package assets
+        run: |
+          set -euo pipefail
+          mkdir -p dist/panel dist/daemon dist/docs
+
+          cp target/release/ferrite-panel dist/panel/
+          cp -a panel/frontend/dist dist/panel/frontend
+          tar -czf "dist/ferrite-panel-${TARGET}.tar.gz" -C dist/panel .
+
+          cp target/release/ferrite-daemon dist/daemon/
+          tar -czf "dist/ferrite-daemon-${TARGET}.tar.gz" -C dist/daemon .
+
+          cp -a docs/. dist/docs/
+          tar -czf "dist/ferrite-docs.tar.gz" -C dist/docs .
+
+          ( cd dist && sha256sum ./*.tar.gz > SHA256SUMS.txt )
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferrite-release
+          path: dist/
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/ferrite-panel-x86_64-unknown-linux-gnu.tar.gz
+            dist/ferrite-daemon-x86_64-unknown-linux-gnu.tar.gz
+            dist/ferrite-docs.tar.gz
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+          fail_on_unmatched_files: true

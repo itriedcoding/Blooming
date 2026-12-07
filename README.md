@@ -1,2 +1,308 @@
-# Blooming
-Game panel
+# Ferrite
+
+**A lightweight, self-hosted game server control panel — a from-scratch Pterodactyl alternative written in Rust.**
+
+Ferrite manages Docker game servers across one or many nodes. The panel owns users, permissions, eggs, allocations and the desired state of every server; a small Rust daemon turns that state into containers. There is no PHP stack, no queue worker, no cron process and no database on the node.
+
+[![CI](https://github.com/itriedcoding/Blooming/actions/workflows/ci.yml/badge.svg)](https://github.com/itriedcoding/Blooming/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.82%2B-white.svg)](rust-toolchain.toml)
+[![Node](https://img.shields.io/badge/node-20%2B-white.svg)](panel/frontend/package.json)
+
+![Ferrite dashboard](docs/assets/screenshots/dashboard.png)
+
+## Why another panel
+
+| Concern | Ferrite | Typical Pterodactyl install |
+| --- | --- | --- |
+| Panel runtime | One Rust binary + static frontend | PHP-FPM, Nginx, Laravel, queue worker, cron |
+| Node daemon | One Rust binary, no local database | Go daemon with local state |
+| Console & stats | One Docker stats stream per open console | Persistent per-server sockets and polling |
+| Eggs | Import/export preserves the original JSON | Native format with import/export |
+| Idle processes | panel + daemon | panel, PHP pool, queue worker, cron, daemon |
+| Deployment | systemd, Docker Compose, or both | multi-service installer |
+
+Ferrite implements the same architecture independently. It is not affiliated with Pterodactyl or its authors.
+
+## Features
+
+**Servers**
+- Full lifecycle: install, start, stop, restart, kill, reinstall, suspend and unsuspend.
+- Live console over WebSocket with xterm.js, scrollback and command history.
+- Per-server CPU, memory, disk, network and uptime telemetry from the Docker API.
+- Resource limits (memory, swap, disk, CPU quota, IO weight, PID limit), extra allocations and SFTP access.
+- Cross-node transfers with a verified volume archive and destination reconciliation.
+
+**Files & data**
+- File manager: browse, upload with progress, download, edit, rename, chmod, delete, compress and extract archives.
+- Per-server SFTP endpoint authenticated against the panel; usernames are the server short UUID.
+- Backups with SHA-256 checksums, download, delete and in-place restore.
+- Cron schedules with ordered power, command and backup tasks, online-only guards and next-run tracking.
+
+**Eggs**
+- Import a single egg, an array, a Pterodactyl collection, a GitHub raw URL, or upload many files at once.
+- Validation reports every problem at once; duplicate detection uses a stable content hash; `force` re-imports deliberately.
+- Typed normalized fields plus the original document, so export round-trips unknown fields.
+- Category and collection management, an in-browser egg editor and raw JSON preview.
+- Real runtime support: startup placeholders, `config.files` parsers (`properties`, `yaml`, `json`, `xml`, file), install scripts, done markers and stop commands.
+
+**Administration**
+- Users, root administrators, per-server subusers and granular permissions.
+- Nodes with encrypted daemon tokens, token rotation, TLS fingerprint pinning, maintenance mode and health status.
+- Allocation management including bulk port ranges.
+- Panel settings, maintenance mode, registration and default limits.
+- Audit log for administrative mutations; per-server activity feed for power, files, backups and console access.
+
+## Screenshots
+
+| Admin overview | Nodes |
+| --- | --- |
+| ![Admin overview](docs/assets/screenshots/admin-overview.png) | ![Nodes](docs/assets/screenshots/nodes.png) |
+
+| Egg library | Server startup |
+| --- | --- |
+| ![Egg library](docs/assets/screenshots/egg-library.png) | ![Server startup](docs/assets/screenshots/server-startup.png) |
+
+| Admin servers | Account |
+| --- | --- |
+| ![Admin servers](docs/assets/screenshots/admin-servers.png) | ![Account](docs/assets/screenshots/account.png) |
+
+> These screenshots come from the bundled demo dataset (`seed-demo`). The demo node has no daemon attached in this environment, so nodes read **offline** and live telemetry is zero. Console, SFTP and container actions require a real Linux node running Docker.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B[Browser<br/>React + xterm.js] -- HTTPS + WebSocket --> P[ferrite-panel<br/>Axum + SQLx]
+  P -- REST + pinned TLS --> D[ferrite-daemon<br/>Docker Engine API]
+  P --- PG[(PostgreSQL)]
+  P -. optional .- R[(Redis)]
+  D -- containers, cgroups v2, SFTP --> C[Game servers]
+```
+
+- The **panel** is the source of truth. It never talks to Docker.
+- The **daemon** keeps no database. It receives desired state, reconciles containers, streams console output and reports status back.
+- Background jobs use PostgreSQL `SELECT … FOR UPDATE SKIP LOCKED`, so multiple panel instances can share the queue. Redis is optional; the panel falls back to in-process caching and rate limiting.
+- Restart either side and the platform reconciles itself.
+
+More detail: [architecture](docs/architecture.md) · [docs site](docs/index.html).
+
+## Quick start
+
+### Panel with Docker Compose
+
+```bash
+git clone https://github.com/itriedcoding/Blooming.git ferrite
+cd ferrite
+
+export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+export APP_KEY="$(openssl rand -base64 32)"
+export BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -base64 18)"
+export APP_URL="https://panel.example.com"
+
+docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml logs -f panel
+```
+
+The stack runs PostgreSQL 16, Redis 7 and the panel, and refuses to start without the three required secrets. The daemon is intentionally **not** containerised: it needs the host Docker socket.
+
+### Node daemon
+
+Create a node in **Admin → Nodes**, then run the installer on the node host (Debian 12 / Ubuntu 22.04+):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/install-daemon.sh \
+  -o install-daemon.sh
+sudo bash install-daemon.sh \
+  --panel-url https://panel.example.com \
+  --node-id <node-uuid> \
+  --token frn_...
+```
+
+The installer creates `/etc/ferrite/config.toml` (mode `0600`), a self-signed TLS certificate, the SFTP endpoint on `:2022` and a systemd unit. Paste the printed SHA-256 fingerprint into the node record so the panel pins it.
+
+### Panel on a host
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/install-panel.sh \
+  -o install-panel.sh
+sudo bash install-panel.sh --domain panel.example.com
+```
+
+The installer provisions PostgreSQL and Redis, writes `/etc/ferrite/panel.env`, installs the binary and compiled frontend, enables `ferrite-panel.service` and applies migrations on first start. Re-run it after issuing a TLS certificate with Certbot.
+
+### From source
+
+Requirements: Rust 1.82+, Node 20+, PostgreSQL 14+.
+
+```bash
+git clone https://github.com/itriedcoding/Blooming.git ferrite
+cd ferrite
+npm --prefix panel/frontend ci
+npm --prefix panel/frontend run build
+cargo build --release -p ferrite-panel -p ferrite-daemon
+
+cp .env.example .env
+# edit .env: APP_URL, DATABASE_URL, APP_KEY, bootstrap admin
+cargo run -p ferrite-panel
+```
+
+The panel applies migrations at startup and serves the built frontend from `FRONTEND_DIR` on the same port as the API and WebSocket.
+
+### Demo dataset
+
+For UI work or a quick look without a node:
+
+```bash
+cargo run -p ferrite-panel -- seed-demo
+```
+
+It loads the nine real eggs under `tests/fixtures/eggs/`, creates a local node with allocations and three demo servers, and prints the administrator credentials (`admin` / `FerriteDemo123!` unless `DEMO_ADMIN_PASSWORD` is set). Demo data is development-only.
+
+## Configuration
+
+### Panel environment
+
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `APP_URL` | yes | — | Public panel origin. Drives cookie security and same-origin checks. |
+| `DATABASE_URL` | yes | — | PostgreSQL connection string. |
+| `APP_KEY` | yes | — | 32-byte base64 or 64-char hex key encrypting node tokens at rest. |
+| `BIND_ADDR` | no | `0.0.0.0:3000` | HTTP listen address. |
+| `REDIS_URL` | no | — | Shared cache and rate limits; in-process fallback when absent. |
+| `FRONTEND_DIR` | no | — | Directory containing the compiled SPA. |
+| `BOOTSTRAP_ADMIN_EMAIL` | no | — | Creates the first administrator when the user table is empty. |
+| `BOOTSTRAP_ADMIN_USERNAME` | no | `admin` | Bootstrap username. |
+| `BOOTSTRAP_ADMIN_PASSWORD` | no | — | Bootstrap password; change it after signing in. |
+| `SESSION_LIFETIME_HOURS` | no | `720` | Session lifetime. |
+| `TRUST_PROXY` | no | `false` | Trust `X-Forwarded-For` from a reverse proxy. |
+
+Generate a key with `openssl rand -base64 32`. Never commit `.env` or reuse the example values.
+
+### Daemon configuration (`/etc/ferrite/config.toml`)
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `uuid` | — | Node UUID created by the panel. |
+| `token` | — | One-time `frn_...` node token. |
+| `panel_url` | — | Panel base URL for callbacks and SFTP authentication. |
+| `bind` | `0.0.0.0:8443` | HTTPS API/WebSocket listener. |
+| `data_dir` | `/var/lib/ferrite` | Server volumes and install logs. |
+| `docker_socket` | `/var/run/docker.sock` | Local Docker Engine socket. |
+| `tls_cert` / `tls_key` | `/etc/ferrite/tls/*.pem` | Generated on first boot when absent. |
+| `sftp_enabled` | `true` | Enable the SFTP endpoint. |
+| `sftp_bind` | `0.0.0.0:2022` | SFTP listen address. |
+| `backup_dir` | `data_dir/backups` | Backup archives. |
+| `stop_timeout` | `30` | Graceful stop window in seconds. |
+| `verify_panel_tls` | `true` | Verify the panel certificate for callbacks. |
+| `max_servers` | `4096` | Safety limit on accepted servers. |
+
+## Egg compatibility
+
+Ferrite reads Pterodactyl eggs without conversion. The parser accepts both JSON objects and string-encoded `config.files` / `config.startup` / `config.logs` sections, scalar defaults, array or object docker images, variable extensions such as `field_type`, and unknown metadata.
+
+Placeholders resolve in startup commands and `config.files`:
+
+- `{{VAR}}` and `{{ VAR }}` from the server environment.
+- `{{server.build.default.port}}`, `{{server.build.default.ip}}`.
+- `{{server.build.memory}}`, `{{server.build.disk}}`, `{{server.build.cpu}}`.
+- `{{server.build.env.VAR}}`.
+
+Export overlays the editable typed fields on the preserved raw document, so fields Ferrite does not understand survive a round trip. The repository ships nine real eggs from `parkervcp/eggs` as fixtures and exercises them in CI.
+
+## Security model
+
+- **Passwords:** Argon2id hashes, verified in constant time.
+- **Sessions:** opaque server-side tokens in an `HttpOnly`, `SameSite=Strict`, `Secure` cookie when `APP_URL` is HTTPS. Sessions can be listed and revoked.
+- **CSRF:** non-GET browser requests are rejected unless `Origin` matches `APP_URL`. API keys use `identifier.secret` bearer credentials and never rely on cookies.
+- **Node auth:** daemon tokens are hashed for lookup and encrypted with ChaCha20-Poly1305 for outbound calls; TLS fingerprints can be pinned per node.
+- **Authorization:** every server route resolves ownership, subuser permissions or administrator status before touching data. Administrative mutations write audit records.
+- **Containers:** each server gets its own volume, cgroup limits, no-new-privileges and a minimal capability set; the daemon refuses paths that escape the server directory and blocks zip-slip extraction.
+- **Uploads & paths:** streamed uploads with body limits, denylist enforcement and canonicalised path checks.
+
+Ferrite has not undergone a third-party security audit. Treat the default installation as a starting point and review it for your threat model.
+
+## Project layout
+
+```text
+ferrite/
+├── panel/backend/        Axum panel, SQLx migrations, jobs, egg engine
+├── panel/frontend/       React + TypeScript SPA (Vite, Tailwind, Radix)
+├── daemon/               Rust node daemon (Docker API, console, SFTP, backups)
+├── deploy/               systemd units, Nginx/Caddy configs, Compose stack
+├── scripts/              install, upgrade, backup, restore, healthcheck
+├── docs/                 Static documentation site and screenshots
+├── tests/fixtures/eggs/  Real Pterodactyl eggs used by compatibility tests
+└── .github/workflows/    CI and release pipelines
+```
+
+## Development
+
+```bash
+# backend: format, lint, test
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+# frontend
+npm --prefix panel/frontend ci
+npm --prefix panel/frontend run dev     # Vite on :3000, proxies /api to :3001
+npm --prefix panel/frontend run build   # typecheck + production build
+```
+
+The Vite dev server expects the panel on `http://127.0.0.1:3001`; override with `FERRITE_API_URL` and set `BIND_ADDR=127.0.0.1:3001`.
+
+Current verification status:
+
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` pass (36 tests).
+- Ten of those tests are egg-compatibility tests against the nine real fixtures.
+- `npm run build` (TypeScript strict + Vite) passes; the production bundle is served by the panel.
+- The panel was run against PostgreSQL with the demo dataset, and the screenshots in this README were captured from it.
+
+## Operations
+
+| Task | Command |
+| --- | --- |
+| Health check | `curl -fsS https://panel.example.com/api/health` |
+| Panel logs | `journalctl -u ferrite-panel -f` |
+| Daemon logs | `journalctl -u ferrite-daemon -f` |
+| Upgrade | `sudo bash scripts/upgrade.sh --panel` / `--daemon` |
+| Back up panel + config | `sudo bash scripts/backup.sh --dest /mnt/backups` |
+| Restore | `sudo bash scripts/restore.sh <backup-dir>` |
+| Rotate a node token | **Admin → Nodes → Configuration → Rotate token**, reinstall the daemon |
+
+Migrations are additive and run automatically at panel startup; take a database backup before upgrading across releases.
+
+## API
+
+The panel exposes a versioned REST API under `/api` with a consistent envelope (`{ "data": … }`, collection metadata in `meta`) and structured errors (`{ "errors": [{ "code", "status", "detail" }] }`). Authenticate with the session cookie or a scoped API key:
+
+```bash
+curl -fsS https://panel.example.com/api/client/servers \
+  -H "Authorization: Bearer <identifier>.<secret>"
+```
+
+The full route reference is in the [API documentation](docs/api.html). Server WebSockets proxy the daemon at `/api/client/servers/{uuid}/console/ws`.
+
+## Documentation
+
+- [Introduction](docs/index.html)
+- [Installation](docs/installation.html)
+- [Architecture](docs/architecture.html)
+- [Egg compatibility](docs/eggs.html)
+- [Daemon](docs/daemon.html)
+- [API reference](docs/api.html)
+- [FAQ](docs/faq.html)
+
+## Limitations
+
+- The daemon is Linux-only: it requires Docker and cgroups v2. Control-plane features work without a node, but console, SFTP, files, backups and container actions need one.
+- The daemon targets a sub-50 MB idle footprint by design; this repository does not include a published benchmark.
+- No email delivery, password reset by email, or two-factor authentication in this release.
+- Frontend and daemon were built and type-checked here; the full container lifecycle must be exercised on a real Docker host before production use.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+Ferrite is an independent project. Pterodactyl is a trademark of its respective owners; egg files retain their original authors' licensing.
