@@ -58,6 +58,16 @@ sudo bash upgrade.sh --daemon --version 1.2.0
 The script keeps a timestamped copy of the previous binary and restores it if
 the service does not become healthy. Panel migrations run automatically on boot.
 
+## Release assets
+
+Installers prefer the archives from the latest GitHub release and only build
+from source when no asset is available. Publish both archives from **Actions →
+Release → Run workflow** with a semver version, or push a `v*` tag. The workflow
+builds `ferrite-panel-x86_64-unknown-linux-gnu.tar.gz`,
+`ferrite-daemon-x86_64-unknown-linux-gnu.tar.gz`, the docs archive and
+`SHA256SUMS.txt`. Pre-releases are not used by `/releases/latest/download`;
+point `FERRITE_RELEASE_BASE` at the versioned release to test one.
+
 ## Backup
 
 ```bash

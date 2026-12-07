@@ -188,6 +188,12 @@ cargo run -p ferrite-panel -- seed-demo
 
 It loads the nine real eggs under `tests/fixtures/eggs/`, creates a local node with allocations and three demo servers, and prints the administrator credentials (`admin` / `FerriteDemo123!` unless `DEMO_ADMIN_PASSWORD` is set). Demo data is development-only.
 
+## Releases
+
+Publish the panel and daemon binaries from **Actions → Release → Run workflow**: enter a version such as `1.0.0` (a leading `v` is accepted) and optionally mark it as a pre-release. The workflow builds the x86_64 Linux binaries, compiled frontend, documentation archive and `SHA256SUMS.txt`, then creates the GitHub release. Pushing a `v*` tag runs the same workflow.
+
+The installers read `/releases/latest/download`; pre-releases are not returned by that URL, so test them with `FERRITE_RELEASE_BASE=https://github.com/itriedcoding/Blooming/releases/download/vX.Y.Z`.
+
 ## Configuration
 
 ### Panel environment

@@ -4,34 +4,80 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, for example 1.0.0 or v1.0.0"
+        required: true
+        type: string
+      prerelease:
+        description: "Publish as a pre-release (not used by /releases/latest/download)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
   TARGET: x86_64-unknown-linux-gnu
 
 jobs:
-  build:
-    name: Build release assets
+  publish:
+    name: Build and publish binaries
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
+      - name: Resolve release tag
+        id: release
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            raw="$INPUT_VERSION"
+            prerelease="${INPUT_PRERELEASE:-false}"
+          else
+            raw="$GITHUB_REF_NAME"
+            prerelease="false"
+          fi
+          if [[ ! "$raw" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error title=Invalid version::'${raw}' is not a semver tag (for example 1.0.0 or v1.0.0)."
+            exit 1
+          fi
+          tag="v${raw#v}"
+          version="${tag#v}"
+          {
+            echo "tag=${tag}"
+            echo "version=${version}"
+            echo "prerelease=${prerelease}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing ${tag} from ${GITHUB_SHA}"
+
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-gnu
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
 
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: panel/frontend/package-lock.json
+
       - name: Build binaries
-        run: |
-          set -euo pipefail
-          cargo build --release --locked -p ferrite-panel -p ferrite-daemon
+        run: cargo build --release --locked -p ferrite-panel -p ferrite-daemon
 
       - name: Build frontend
         run: |
@@ -39,38 +85,44 @@ jobs:
           npm --prefix panel/frontend ci --no-audit --no-fund
           npm --prefix panel/frontend run build
 
-      - name: Package assets
+      - name: Package release assets
         run: |
           set -euo pipefail
+          rm -rf dist
           mkdir -p dist/panel dist/daemon dist/docs
 
-          cp target/release/ferrite-panel dist/panel/
+          install -m 0755 target/release/ferrite-panel dist/panel/
           cp -a panel/frontend/dist dist/panel/frontend
           tar -czf "dist/ferrite-panel-${TARGET}.tar.gz" -C dist/panel .
 
-          cp target/release/ferrite-daemon dist/daemon/
+          install -m 0755 target/release/ferrite-daemon dist/daemon/
           tar -czf "dist/ferrite-daemon-${TARGET}.tar.gz" -C dist/daemon .
 
           cp -a docs/. dist/docs/
           tar -czf "dist/ferrite-docs.tar.gz" -C dist/docs .
 
           ( cd dist && sha256sum ./*.tar.gz > SHA256SUMS.txt )
+          tar -tzf "dist/ferrite-panel-${TARGET}.tar.gz" | grep -qx "./ferrite-panel"
+          tar -tzf "dist/ferrite-daemon-${TARGET}.tar.gz" | grep -qx "./ferrite-daemon"
           cat dist/SHA256SUMS.txt
 
-      - name: Upload build artifacts
+      - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ferrite-release
+          name: release-${{ steps.release.outputs.tag }}
           path: dist/
           if-no-files-found: error
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: Ferrite ${{ steps.release.outputs.version }}
+          prerelease: ${{ steps.release.outputs.prerelease }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             dist/ferrite-panel-x86_64-unknown-linux-gnu.tar.gz
             dist/ferrite-daemon-x86_64-unknown-linux-gnu.tar.gz
             dist/ferrite-docs.tar.gz
             dist/SHA256SUMS.txt
-          generate_release_notes: true
-          fail_on_unmatched_files: true

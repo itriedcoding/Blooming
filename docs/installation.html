@@ -288,7 +288,7 @@ node --version</code></pre></div>
 docker compose version</code></pre></div>
 
     <h3>The installer builds from source</h3>
-    <p>Until a release asset exists, the panel installer compiles the panel and frontend instead of downloading a binary. That is expected: ensure the host has Rust, Node.js 20+ and 2 GB of RAM or swap. The Docker image avoids the build entirely.</p>
+    <p>Until a release asset exists, the panel installer compiles the panel and frontend instead of downloading a binary. That is expected: ensure the host has Rust, Node.js 20+ and 2 GB of RAM or swap. Maintainers can publish both binaries from <strong>Actions → Release → Run workflow</strong>; after that the installer uses the release archive.</p>
 
     <h3>A node shows offline</h3>
     <ul>
