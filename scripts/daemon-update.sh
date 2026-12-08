@@ -171,9 +171,9 @@ case "$http_code" in
     ;;
 esac
 
-LATEST="$(jq -r '.tag_name // empty' <<<"$release_json")"
+RELEASE_TAG="$(jq -r '.tag_name // empty' <<<"$release_json")"
 RELEASE_URL="$(jq -r '.html_url // empty' <<<"$release_json")"
-LATEST="${LATEST#v}"
+LATEST="${RELEASE_TAG#v}"
 if [[ ! "$LATEST" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
   fail "latest release has an invalid version tag"
 fi
@@ -201,7 +201,7 @@ tmp="$(mktemp -d)"
 cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT
 
-release_base="${RELEASE_DOWNLOAD_BASE:-https://github.com/${REPO}/releases/download/v${LATEST}}"
+release_base="${RELEASE_DOWNLOAD_BASE:-https://github.com/${REPO}/releases/download/${RELEASE_TAG}}"
 curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 300 \
   "${release_base}/${ASSET}" -o "${tmp}/${ASSET}" \
   || fail "could not download the daemon release asset"
