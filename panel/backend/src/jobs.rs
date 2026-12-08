@@ -240,7 +240,7 @@ async fn run_install(state: &AppState, payload: &Value) -> ApiResult<()> {
     let node = super::routes::client::load_node(state, server.node_id).await?;
     let client = NodeClient::new(state, node).await?;
     let config = daemon::server_config(state, &server).await?;
-    client.put_server(&config).await?;
+    client.put_server_deferred(&config).await?;
     client.install(server.uuid).await?;
 
     let _ = sqlx::query(

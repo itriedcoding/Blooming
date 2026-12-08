@@ -171,6 +171,21 @@ impl NodeClient {
         .await
     }
 
+    /// Persist a server config without creating the runtime container yet.
+    /// Installation needs the config, but must not wait for a potentially large
+    /// runtime image pull before the install container can start.
+    pub async fn put_server_deferred(&self, config: &Value) -> ApiResult<Value> {
+        self.json(
+            Method::PUT,
+            &format!(
+                "/servers/{}?defer_container=true",
+                config["uuid"].as_str().unwrap_or_default()
+            ),
+            Some(config.clone()),
+        )
+        .await
+    }
+
     pub async fn delete_server(&self, uuid: Uuid, purge: bool) -> ApiResult<()> {
         self.send(
             Method::DELETE,

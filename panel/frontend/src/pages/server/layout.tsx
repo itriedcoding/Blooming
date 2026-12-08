@@ -70,6 +70,10 @@ export default function ServerLayout() {
     queryKey: ["server", uuid],
     queryFn: async () => (await api.client.server(uuid)).data,
     enabled: Boolean(uuid),
+    refetchInterval: (query) => {
+      const status = query.state.data?.install_status;
+      return status === "pending" || status === "installing" ? 3_000 : false;
+    },
   });
 
   const utilization = useQuery({

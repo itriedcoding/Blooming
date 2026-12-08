@@ -248,6 +248,7 @@ async fn get_server(
 async fn put_server(
     State(state): State<AppState>,
     Path(uuid): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
     Json(config): Json<ServerConfig>,
 ) -> ApiResult<StatusCode> {
     validate_uuid(&uuid)?;
@@ -257,9 +258,15 @@ async fn put_server(
     if config.image.trim().is_empty() || config.startup.trim().is_empty() {
         return Err(ApiError::bad_request("image and startup are required"));
     }
+    let defer_container = query
+        .get("defer_container")
+        .map(|value| value == "true" || value == "1")
+        .unwrap_or(false);
     let (entry, _) = state.store.upsert(config.clone());
-    let volume = state.server_dir(&uuid);
-    docker::ensure_container(&state.docker, &volume, &config).await?;
+    if !defer_container {
+        let volume = state.server_dir(&uuid);
+        docker::ensure_container(&state.docker, &volume, &config).await?;
+    }
     if config.suspended {
         let _ = runtime::stop(&state, &entry).await;
     }

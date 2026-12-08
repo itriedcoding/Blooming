@@ -68,6 +68,7 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
         .and_then(|v| v.as_str())
         .unwrap_or_default()
         .to_string();
+    let script = normalize_script(&script);
 
     if script.trim().is_empty() {
         let message = "egg does not define an installation script";
@@ -102,6 +103,19 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
                 Some(bollard::container::StopContainerOptions { t: 10 }),
             )
             .await;
+    }
+
+    state.panel.install(
+        uuid,
+        "installing",
+        &format!("pulling installation image {container_image}\n"),
+        None,
+    );
+    if let Err(err) = docker::ensure_image(&state.docker, &container_image).await {
+        let message = format!("unable to pull installation image {container_image}: {err}");
+        entry.set_install_status("failed");
+        state.panel.install(uuid, "failed", "", Some(&message));
+        return Err(ApiError::internal(message));
     }
 
     let install_name = format!("blooming-install-{}", config.uuid_short);
@@ -301,6 +315,12 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
             entry.console.push(format!("[blooming] {line}"));
         }
     }
+    state.panel.install(
+        uuid,
+        "installing",
+        &format!("{tail}\n[blooming] preparing runtime container\n"),
+        None,
+    );
     if let Err(err) = docker::ensure_container(&state.docker, &volume, &config).await {
         let message = format!("installation finished but container creation failed: {err}");
         entry.console.push(format!("[blooming] {message}"));
@@ -318,10 +338,28 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
     Ok(())
 }
 
+fn normalize_script(script: &str) -> String {
+    script.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 fn read_tail(path: &Path, max: usize) -> String {
     let Ok(bytes) = std::fs::read(path) else {
         return String::new();
     };
     let start = bytes.len().saturating_sub(max);
     String::from_utf8_lossy(&bytes[start..]).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_script;
+
+    #[test]
+    fn install_scripts_are_normalized_to_lf() {
+        assert_eq!(
+            normalize_script("#!/bin/bash\r\necho hi\r\n"),
+            "#!/bin/bash\necho hi\n"
+        );
+        assert_eq!(normalize_script("a\rb"), "a\nb");
+    }
 }

@@ -5,11 +5,13 @@ use bollard::container::{
     Config, CreateContainerOptions, InspectContainerOptions, ListContainersOptions,
     RemoveContainerOptions,
 };
+use bollard::image::CreateImageOptions;
 use bollard::models::{
     ContainerInspectResponse, HostConfig, HostConfigLogConfig, PortBinding, RestartPolicy,
     RestartPolicyNameEnum,
 };
 use bollard::Docker;
+use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 
 use crate::state::{ServerConfig, MIB};
@@ -45,6 +47,25 @@ pub async fn inspect(docker: &Docker, name: &str) -> Result<ContainerInspectResp
         .inspect_container(name, None::<InspectContainerOptions>)
         .await
         .map_err(anyhow::Error::from)
+}
+
+/// Pull an image when it is not present locally. Docker's create-container API
+/// does not pull images implicitly, so an egg image that has never been used
+/// on this node would otherwise fail before the install script could start.
+pub async fn ensure_image(docker: &Docker, image: &str) -> Result<()> {
+    if docker.inspect_image(image).await.is_ok() {
+        return Ok(());
+    }
+
+    let options = CreateImageOptions {
+        from_image: image,
+        ..Default::default()
+    };
+    let mut stream = docker.create_image(Some(options), None, None);
+    while let Some(item) = stream.next().await {
+        item.with_context(|| format!("unable to pull image {image}"))?;
+    }
+    Ok(())
 }
 
 pub async fn is_running(docker: &Docker, name: &str) -> bool {
@@ -198,6 +219,9 @@ pub async fn ensure_container(
         if current.as_deref() == Some(desired.as_str()) {
             return Ok(false);
         }
+        // Pull before removing the old container so a failed pull cannot leave
+        // the server without a usable container.
+        ensure_image(docker, &config.image).await?;
         let was_running = info.state.as_ref().and_then(|s| s.running).unwrap_or(false);
         remove(docker, &name).await?;
         create(docker, volume, config).await?;
@@ -212,6 +236,7 @@ pub async fn ensure_container(
         return Ok(true);
     }
 
+    ensure_image(docker, &config.image).await?;
     create(docker, volume, config).await?;
     Ok(true)
 }
