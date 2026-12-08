@@ -50,7 +50,7 @@
     <a href="installation.html#backups">Backup &amp; restore</a>
     <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
   </div>
-  <div class="sidebar-footer">Blooming v1.0.1<br>MIT licensed</div>
+  <div class="sidebar-footer">Blooming v1.0.2<br>MIT licensed</div>
 </aside>
 
 <main class="shell">
@@ -97,7 +97,7 @@
     <h3 id="health">Health</h3>
     <div class="endpoint">
       <div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/health</span><span class="endpoint-desc">unauthenticated liveness</span></div>
-      <div class="endpoint-body"><div class="code" data-lang="json"><pre><code>{ "status": "ok", "version": "1.0.1", "database": "ok", "cache": "ok" }</code></pre></div></div>
+      <div class="endpoint-body"><div class="code" data-lang="json"><pre><code>{ "status": "ok", "version": "1.0.2", "database": "ok", "cache": "ok" }</code></pre></div></div>
     </div>
 
     <h2 id="auth">Authentication</h2>
@@ -372,7 +372,7 @@
     <h2 id="daemon">Daemon API</h2>
     <p>The node daemon listens on <code>https://node:8443/api</code> and authenticates every request with the node token. The panel is its only normal client; the routes are documented so nodes can be tested and integrated. See <a href="daemon.html#config">daemon configuration</a>.</p>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/system</span><span class="endpoint-desc">host and Docker information</span></div><div class="endpoint-body"><div class="code" data-lang="json"><pre><code>{
-  "version": "1.0.1", "docker_version": "27.3.1", "hostname": "node-01",
+  "version": "1.0.2", "docker_version": "27.3.1", "hostname": "node-01",
   "os": "Debian GNU/Linux 12", "kernel": "6.1.0-28-amd64",
   "cpu_cores": 8, "memory_bytes": 33652969472, "disk_bytes": 536870912000,
   "disk_free_bytes": 412316860416, "servers": 3, "uptime_seconds": 994221,

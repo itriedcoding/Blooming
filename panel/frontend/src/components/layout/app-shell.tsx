@@ -107,7 +107,7 @@ function UpdateCard() {
   const queryClient = useQueryClient();
   const permissions = useAuthStore((state) => state.permissions);
   const panel = useAuthStore((state) => state.panel);
-  const version = panel.version ?? "1.0.1";
+  const version = panel.version ?? "1.0.2";
 
   const update = useQuery({
     queryKey: ["admin-update"],
@@ -252,7 +252,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
       <div className="flex h-14 items-center justify-between border-b border-neutral-900 px-4">
         <Logo />
         <span className="rounded border border-neutral-800 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.1em] text-neutral-600">
-          {panel.maintenance ? "Maint." : `v${panel.version ?? "1.0.1"}`}
+          {panel.maintenance ? "Maint." : `v${panel.version ?? "1.0.2"}`}
         </span>
       </div>
 

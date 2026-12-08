@@ -20,7 +20,7 @@ COPY panel/backend/migrations panel/backend/migrations
 # The workspace lists the daemon as a member; give Cargo a valid empty target so
 # the panel can be built without copying daemon sources.
 RUN mkdir -p daemon/src && printf 'fn main() {}\n' > daemon/src/main.rs \
-    && printf '[package]\nname = "blooming-daemon"\nversion = "1.0.1"\nedition = "2021"\n\n[[bin]]\nname = "blooming-daemon"\npath = "src/main.rs"\n' > daemon/Cargo.toml
+    && printf '[package]\nname = "blooming-daemon"\nversion = "1.0.2"\nedition = "2021"\n\n[[bin]]\nname = "blooming-daemon"\npath = "src/main.rs"\n' > daemon/Cargo.toml
 RUN cargo build --release -p blooming-panel
 
 FROM debian:bookworm-slim AS runtime
