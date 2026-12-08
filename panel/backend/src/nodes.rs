@@ -94,6 +94,50 @@ async fn reconcile_states(state: &AppState, node_id: Uuid, stats: Value) {
     let Some(map) = stats.as_object() else {
         return;
     };
+    {
+        // Sample fleet aggregates for the admin node history (1.1.0). One row
+        // per successful poll; samples older than a week are pruned here so
+        // the table stays small without a separate maintenance job.
+        let mut running = 0i32;
+        let mut cpu_total = 0f64;
+        let mut memory_total = 0i64;
+        let mut disk_total = 0i64;
+        for value in map.values() {
+            if value.get("state").and_then(Value::as_str) == Some("running") {
+                running += 1;
+            }
+            cpu_total += value
+                .get("cpu_percent")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            memory_total += value
+                .get("memory_bytes")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            disk_total += value
+                .get("disk_bytes")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+        }
+        let _ = sqlx::query(
+            "insert into node_metric_samples
+                (node_id, servers_total, servers_running, cpu_percent, memory_bytes, disk_bytes)
+             values ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(node_id)
+        .bind(map.len() as i32)
+        .bind(running)
+        .bind(cpu_total)
+        .bind(memory_total)
+        .bind(disk_total)
+        .execute(&state.db)
+        .await;
+        let _ = sqlx::query(
+            "delete from node_metric_samples where recorded_at < now() - interval '7 days'",
+        )
+        .execute(&state.db)
+        .await;
+    }
     let servers = match sqlx::query_as::<_, Server>(
         "select id, uuid, uuid_short, name, description, owner_id, node_id, egg_id,
                 allocation_id, memory_mb, swap_mb, disk_mb, io_weight, cpu_percent,

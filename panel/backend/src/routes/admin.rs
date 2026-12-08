@@ -510,11 +510,12 @@ pub struct SettingsUpdate {
     pub settings: serde_json::Map<String, Value>,
 }
 
-const ALLOWED_SETTINGS: [&str; 6] = [
+const ALLOWED_SETTINGS: [&str; 7] = [
     "panel_name",
     "maintenance_mode",
     "maintenance_message",
     "allow_registration",
+    "login_announcement",
     "default_server_limit",
     "sftp_port",
 ];
@@ -546,6 +547,13 @@ async fn update_settings(
                 if value.as_str().map(|text| text.len() > 500).unwrap_or(true) {
                     return Err(ApiError::validation(
                         "maintenance_message must be a string of at most 500 characters",
+                    ));
+                }
+            }
+            "login_announcement" => {
+                if value.as_str().map(|text| text.len() > 1000).unwrap_or(true) {
+                    return Err(ApiError::validation(
+                        "login_announcement must be a string of at most 1000 characters",
                     ));
                 }
             }

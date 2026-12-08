@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Pencil,
   RefreshCw,
+  Search,
   Trash2,
   Upload,
   ArrowUp,
@@ -85,6 +86,32 @@ export default function FilesPage() {
   const [editing, setEditing] = useState<FileEntry | null>(null);
   const [editorContent, setEditorContent] = useState("");
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null);
+
+  const [searchText, setSearchText] = useState("");
+  const [searchSubmitted, setSearchSubmitted] = useState("");
+  const searchResults = useQuery({
+    queryKey: ["file-search", uuid, searchSubmitted],
+    queryFn: async () => (await api.files.search(uuid, searchSubmitted)).data,
+    enabled: searchSubmitted.trim().length >= 2,
+  });
+
+  const openSearchResult = (result: { name: string; path: string; directory: boolean; size: number }) => {
+    setSearchSubmitted("");
+    setSearchText("");
+    if (result.directory) {
+      navigate(result.path);
+      return;
+    }
+    const parent = result.path.slice(0, result.path.lastIndexOf("/")) || "/";
+    navigate(parent);
+    setEditing({
+      name: result.name,
+      size: result.size,
+      directory: false,
+      mode: "",
+      modified_at: "",
+    });
+  };
 
   const files = useQuery({
     queryKey: ["files", uuid, path],
@@ -277,6 +304,71 @@ export default function FilesPage() {
             </span>
           ))}
         </div>
+
+        {can("file.read") ? (
+          <div className="relative max-w-md flex-1">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSearchSubmitted(searchText.trim());
+              }}
+              className="relative"
+            >
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-600" />
+              <Input
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                placeholder="Search all files in this server…"
+                className="pl-8"
+              />
+            </form>
+            {searchSubmitted ? (
+              <div className="absolute inset-x-0 top-full z-20 mt-1.5 overflow-hidden rounded-md border border-neutral-800 bg-neutral-950 shadow-xl">
+                {searchResults.isLoading ? (
+                  <div className="flex items-center gap-2 px-3 py-2.5 text-[11px] text-neutral-500">
+                    <Spinner /> Searching…
+                  </div>
+                ) : searchResults.isError ? (
+                  <div className="px-3 py-2.5 text-[11px] text-red-400">
+                    {errorMessage(searchResults.error)}
+                  </div>
+                ) : (searchResults.data?.results.length ?? 0) === 0 ? (
+                  <div className="px-3 py-2.5 text-[11px] text-neutral-500">
+                    No files match “{searchSubmitted}”.
+                  </div>
+                ) : (
+                  <div className="max-h-64 overflow-y-auto py-1">
+                    {searchResults.data?.results.map((result) => (
+                      <button
+                        key={result.path}
+                        type="button"
+                        onClick={() => openSearchResult(result)}
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-neutral-900"
+                      >
+                        {result.directory ? (
+                          <Folder className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+                        ) : (
+                          <FileIcon className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-neutral-300">
+                          {result.path}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-neutral-600">
+                          {result.directory ? "folder" : formatBytes(result.size)}
+                        </span>
+                      </button>
+                    ))}
+                    {searchResults.data?.truncated ? (
+                      <div className="px-3 py-1.5 text-[10px] text-neutral-600">
+                        Results limited to the first 100 matches.
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-1.5">
           <Button

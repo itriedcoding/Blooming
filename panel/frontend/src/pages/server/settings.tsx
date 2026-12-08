@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Save, ShieldAlert } from "lucide-react";
+import { Save, ShieldAlert, Tag, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, formatRelative } from "@/lib/utils";
@@ -29,6 +29,217 @@ import { useServer } from "./layout";
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : "The request failed.";
+}
+
+function TagsCard({ uuid, canEdit }: { uuid: string; canEdit: boolean }) {
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [input, setInput] = useState("");
+
+  const tagsQuery = useQuery({
+    queryKey: ["server-tags", uuid],
+    queryFn: async () => (await api.client.tags(uuid)).data.tags,
+  });
+
+  const tags = draft ?? tagsQuery.data ?? [];
+
+  const save = useMutation({
+    mutationFn: (next: string[]) => api.client.setTags(uuid, next),
+    onSuccess: (result) => {
+      toast.success("Tags saved");
+      setDraft(result.data.tags);
+      void queryClient.invalidateQueries({ queryKey: ["server-tags", uuid] });
+      void queryClient.invalidateQueries({ queryKey: ["server-extras"] });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const addTag = () => {
+    const value = input.trim().toLowerCase();
+    if (!value) return;
+    if (tags.includes(value)) {
+      setInput("");
+      return;
+    }
+    if (tags.length >= 10) {
+      toast.error("A server can have at most 10 tags");
+      return;
+    }
+    const next = [...tags, value].sort();
+    setDraft(next);
+    setInput("");
+    save.mutate(next);
+  };
+
+  const removeTag = (tag: string) => {
+    const next = tags.filter((entry) => entry !== tag);
+    setDraft(next);
+    save.mutate(next);
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Tag className="h-4 w-4 text-neutral-500" /> Tags
+        </CardTitle>
+        <CardDescription>
+          Labels for organising and filtering servers on the dashboard. Lowercase letters, numbers,
+          dashes and underscores, up to 10 per server.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {tagsQuery.isLoading ? (
+          <LoadingTable rows={1} columns={2} />
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              {tags.length === 0 ? (
+                <span className="text-[11.5px] text-neutral-600">No tags yet.</span>
+              ) : (
+                tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1 rounded-full border border-neutral-800 bg-neutral-950 px-2 py-0.5 text-[11px] text-neutral-300"
+                  >
+                    {tag}
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        aria-label={`Remove tag ${tag}`}
+                        className="text-neutral-600 transition-colors hover:text-red-400"
+                        onClick={() => removeTag(tag)}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    ) : null}
+                  </span>
+                ))
+              )}
+            </div>
+            {canEdit ? (
+              <form
+                className="flex max-w-md items-center gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  addTag();
+                }}
+              >
+                <Input
+                  value={input}
+                  onChange={(event) => setInput(event.target.value)}
+                  placeholder="Add a tag and press Enter"
+                  maxLength={24}
+                />
+                <Button type="submit" size="sm" variant="secondary" disabled={!input.trim() || save.isPending}>
+                  Add
+                </Button>
+              </form>
+            ) : null}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function NotesCard({ uuid, canEdit }: { uuid: string; canEdit: boolean }) {
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [adminDraft, setAdminDraft] = useState<string | null>(null);
+
+  const notesQuery = useQuery({
+    queryKey: ["server-notes", uuid],
+    queryFn: async () => (await api.client.notes(uuid)).data,
+  });
+
+  const notes = draft ?? notesQuery.data?.notes ?? "";
+  // admin_notes is only returned to administrators; null means "not an admin".
+  const adminNotes = notesQuery.data?.admin_notes ?? null;
+  const adminValue = adminDraft ?? adminNotes ?? "";
+  const dirty = draft !== null && draft !== (notesQuery.data?.notes ?? "");
+  const adminDirty = adminDraft !== null && adminDraft !== (adminNotes ?? "");
+
+  const save = useMutation({
+    mutationFn: () => api.client.updateNotes(uuid, notes),
+    onSuccess: () => {
+      toast.success("Notes saved");
+      setDraft(null);
+      void queryClient.invalidateQueries({ queryKey: ["server-notes", uuid] });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const saveAdmin = useMutation({
+    mutationFn: () => api.admin.updateAdminNotes(uuid, adminValue),
+    onSuccess: () => {
+      toast.success("Administrator note saved");
+      setAdminDraft(null);
+      void queryClient.invalidateQueries({ queryKey: ["server-notes", uuid] });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Notes</CardTitle>
+        <CardDescription>
+          Private notes about this server, visible to everyone with access to it.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {notesQuery.isLoading ? (
+          <LoadingTable rows={2} columns={2} />
+        ) : (
+          <>
+            <Textarea
+              value={notes}
+              onChange={(event) => setDraft(event.target.value)}
+              maxLength={5000}
+              rows={4}
+              disabled={!canEdit}
+              placeholder="Modpack version, world seed, restart conventions…"
+              className="max-w-xl"
+            />
+            {canEdit ? (
+              <Button
+                size="sm"
+                disabled={!dirty || save.isPending}
+                onClick={() => save.mutate()}
+              >
+                {save.isPending ? <Spinner /> : <Save className="h-3.5 w-3.5" />}
+                Save notes
+              </Button>
+            ) : null}
+            {adminNotes !== null ? (
+              <div className="max-w-xl space-y-2 rounded border border-amber-900/50 bg-amber-950/10 px-3 py-2.5">
+                <div className="text-[10px] uppercase tracking-[0.08em] text-amber-500">
+                  Administrator note — visible to admins only
+                </div>
+                <Textarea
+                  value={adminValue}
+                  onChange={(event) => setAdminDraft(event.target.value)}
+                  maxLength={5000}
+                  rows={3}
+                  placeholder="Internal note about this server…"
+                />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={!adminDirty || saveAdmin.isPending}
+                  onClick={() => saveAdmin.mutate()}
+                >
+                  {saveAdmin.isPending ? <Spinner /> : <Save className="h-3.5 w-3.5" />}
+                  Save admin note
+                </Button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function ServerSettingsPage() {
@@ -170,6 +381,9 @@ export default function ServerSettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      <TagsCard uuid={uuid} canEdit={can("settings.rename")} />
+      <NotesCard uuid={uuid} canEdit={can("settings.rename")} />
 
       <Card>
         <CardHeader>

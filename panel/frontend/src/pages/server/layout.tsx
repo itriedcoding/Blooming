@@ -95,6 +95,12 @@ export default function ServerLayout() {
     enabled: Boolean(uuid) && server.data?.install_status === "success" && !server.data?.suspended,
   });
 
+  const extras = useQuery({
+    queryKey: ["server-extras"],
+    queryFn: async () => (await api.client.serverExtras()).data,
+    enabled: Boolean(uuid) && Boolean(server.data?.suspended),
+  });
+
   const power = useMutation({
     mutationFn: (action: "start" | "stop" | "restart" | "kill") => api.client.power(uuid, action),
     onSuccess: (_result, action) => {
@@ -205,7 +211,18 @@ export default function ServerLayout() {
       {detail.suspended ? (
         <div className="mt-4 flex items-start gap-2 rounded-md border border-red-900/60 bg-red-950/20 px-3 py-2.5 text-xs text-red-300">
           <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>This server is suspended. Power, file and console actions are disabled.</span>
+          <span>
+            This server is suspended. Power, file and console actions are disabled.
+            {extras.data?.[uuid]?.suspension_reason ? (
+              <>
+                {" "}
+                Reason given by the administrator:{" "}
+                <span className="font-medium text-red-200">
+                  {extras.data[uuid]?.suspension_reason}
+                </span>
+              </>
+            ) : null}
+          </span>
         </div>
       ) : null}
 

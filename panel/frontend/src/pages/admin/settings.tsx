@@ -18,6 +18,7 @@ interface SettingsForm {
   maintenance: boolean;
   maintenanceMessage: string;
   registration: boolean;
+  announcement: string;
   serverLimit: string;
   sftpPort: string;
 }
@@ -27,6 +28,7 @@ const defaults: SettingsForm = {
   maintenance: false,
   maintenanceMessage: "",
   registration: false,
+  announcement: "",
   serverLimit: "5",
   sftpPort: "2022",
 };
@@ -62,6 +64,7 @@ export default function AdminSettingsPage() {
       maintenance: bool(data.maintenance_mode),
       maintenanceMessage: text(data.maintenance_message),
       registration: bool(data.allow_registration),
+      announcement: text(data.login_announcement),
       serverLimit: String(
         typeof data.default_server_limit === "number" ? data.default_server_limit : defaults.serverLimit,
       ),
@@ -76,6 +79,7 @@ export default function AdminSettingsPage() {
         maintenance_mode: form.maintenance,
         maintenance_message: form.maintenanceMessage.trim(),
         allow_registration: form.registration,
+        login_announcement: form.announcement.trim(),
         default_server_limit: Number(form.serverLimit),
         sftp_port: Number(form.sftpPort),
       }),
@@ -224,6 +228,21 @@ export default function AdminSettingsPage() {
                 disabled={!rootAdmin}
                 onCheckedChange={(checked) => setForm({ ...form, registration: checked })}
               />
+            </div>
+            <div className="mt-3 space-y-1.5">
+              <Label htmlFor="login-announcement">Login page announcement</Label>
+              <Textarea
+                id="login-announcement"
+                value={form.announcement}
+                maxLength={1000}
+                disabled={!rootAdmin}
+                onChange={(event) => setForm({ ...form, announcement: event.target.value })}
+                placeholder="Shown above the sign-in and registration forms. Leave empty to hide it."
+                className="min-h-[60px]"
+              />
+              <p className="text-right text-[10px] text-neutral-700">
+                {form.announcement.length}/1000
+              </p>
             </div>
           </CardContent>
         </Card>

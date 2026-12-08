@@ -7,6 +7,7 @@ pub mod client;
 pub mod console;
 pub mod databases;
 pub mod eggs;
+pub mod extras;
 pub mod files;
 pub mod insights;
 pub mod nodes;
@@ -53,6 +54,7 @@ pub fn router(state: AppState) -> Router {
         .merge(support::routes())
         .merge(system::routes())
         .merge(security::routes())
+        .merge(extras::routes())
         .merge(remote::routes())
         .merge(update::routes());
 
@@ -117,7 +119,7 @@ async fn csrf_guard(State(state): State<AppState>, request: Request, next: Next)
     let path = request.uri().path().to_string();
     if matches!(method, Method::GET | Method::HEAD | Method::OPTIONS)
         || path.starts_with("/api/remote/")
-        || path == "/api/auth/login"
+        || matches!(path.as_str(), "/api/auth/login" | "/api/auth/register")
     {
         return next.run(request).await;
     }

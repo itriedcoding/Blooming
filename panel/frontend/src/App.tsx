@@ -8,6 +8,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { buttonVariants } from "@/components/ui/button";
 
 const LoginPage = lazy(() => import("@/pages/login"));
+const RegisterPage = lazy(() => import("@/pages/register"));
 const DashboardPage = lazy(() => import("@/pages/dashboard"));
 const AccountPage = lazy(() => import("@/pages/account"));
 
@@ -44,11 +45,18 @@ const AdminAnnouncementsPage = lazy(() => import("@/pages/admin/announcements"))
 const AdminDatabaseHostsPage = lazy(() => import("@/pages/admin/database-hosts"));
 const AdminSystemPage = lazy(() => import("@/pages/admin/system"));
 const AdminPlansPage = lazy(() => import("@/pages/admin/plans"));
+const AdminInvitesPage = lazy(() => import("@/pages/admin/invites"));
 
 function LoginRoute() {
   const user = useAuthStore((state) => state.user);
   if (user) return <Navigate to="/" replace />;
   return <LoginPage />;
+}
+
+function RegisterRoute() {
+  const user = useAuthStore((state) => state.user);
+  if (user) return <Navigate to="/" replace />;
+  return <RegisterPage />;
 }
 
 function NotFound() {
@@ -70,6 +78,7 @@ export default function App() {
       <Suspense fallback={<Splash />}>
         <Routes>
           <Route path="/login" element={<LoginRoute />} />
+          <Route path="/register" element={<RegisterRoute />} />
 
           <Route element={<RequireAuth />}>
             <Route element={<AppShell />}>
@@ -104,6 +113,7 @@ export default function App() {
                 <Route path="eggs/import" element={<AdminEggImportPage />} />
                 <Route path="eggs/:id" element={<AdminEggEditorPage />} />
                 <Route path="users" element={<AdminUsersPage />} />
+                <Route path="invites" element={<AdminInvitesPage />} />
                 <Route path="support" element={<AdminSupportPage />} />
                 <Route path="announcements" element={<AdminAnnouncementsPage />} />
                 <Route path="database-hosts" element={<AdminDatabaseHostsPage />} />

@@ -25,6 +25,9 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/admin/servers", get(list).post(create))
         .route("/admin/servers/bulk/power", post(bulk_power))
+        .route("/admin/servers/bulk/suspend", post(bulk_suspend))
+        .route("/admin/servers/bulk/unsuspend", post(bulk_unsuspend))
+        .route("/admin/servers/bulk/delete", post(bulk_delete))
         .route(
             "/admin/servers/{uuid}",
             get(detail).patch(update).delete(remove),
@@ -989,11 +992,18 @@ async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub struct SuspendRequest {
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
 async fn suspend(
     State(state): State<AppState>,
     auth: AuthedUser,
     Path(uuid): Path<String>,
     headers: HeaderMap,
+    request: Option<Json<SuspendRequest>>,
 ) -> ApiResult<Json<Value>> {
     auth.require_admin()?;
     let server = load_server(&state, &uuid).await?;
@@ -1002,8 +1012,20 @@ async fn suspend(
             let _ = client.power(server.uuid, "kill").await;
         }
     }
-    sqlx::query("update servers set suspended = true, status = 'suspended', updated_at = now() where id = $1")
+    let reason = request
+        .and_then(|Json(body)| body.reason)
+        .map(|reason| reason.trim().to_string())
+        .filter(|reason| !reason.is_empty());
+    if let Some(reason) = &reason {
+        if reason.len() > 500 {
+            return Err(ApiError::validation(
+                "suspension reason must be 500 characters or fewer",
+            ));
+        }
+    }
+    sqlx::query("update servers set suspended = true, status = 'suspended', suspension_reason = $2, updated_at = now() where id = $1")
         .bind(server.id)
+        .bind(&reason)
         .execute(&state.db)
         .await?;
 
@@ -1027,7 +1049,7 @@ async fn suspend(
         &ip,
     )
     .await;
-    Ok(Json(helpers::ok(json!({ "suspended": true }))))
+    Ok(Json(helpers::ok(json!({ "suspended": true, "reason": reason }))))
 }
 
 async fn unsuspend(
@@ -1038,7 +1060,7 @@ async fn unsuspend(
 ) -> ApiResult<Json<Value>> {
     auth.require_admin()?;
     let server = load_server(&state, &uuid).await?;
-    sqlx::query("update servers set suspended = false, status = 'offline', updated_at = now() where id = $1")
+    sqlx::query("update servers set suspended = false, status = 'offline', suspension_reason = null, updated_at = now() where id = $1")
         .bind(server.id)
         .execute(&state.db)
         .await?;
@@ -1231,4 +1253,241 @@ async fn install_log(
 #[allow(dead_code)]
 async fn node_of(state: &AppState, server: &Server) -> ApiResult<Node> {
     super::client::load_node(state, server.node_id).await
+}
+
+// ---------------------------------------------------------------------------
+// Bulk lifecycle actions (1.1.0): suspend / unsuspend / delete many servers
+// with one call. Mirrors the single-server handlers, including best-effort
+// daemon calls, suspension reasons, activity records and a summary audit.
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct BulkLifecycleRequest {
+    pub uuids: Vec<String>,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+fn bulk_reason(request: &BulkLifecycleRequest) -> ApiResult<Option<String>> {
+    let reason = request
+        .reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|reason| !reason.is_empty())
+        .map(str::to_string);
+    if let Some(reason) = &reason {
+        if reason.len() > 500 {
+            return Err(ApiError::validation(
+                "suspension reason must be 500 characters or fewer",
+            ));
+        }
+    }
+    Ok(reason)
+}
+
+fn check_bulk_size(request: &BulkLifecycleRequest) -> ApiResult<()> {
+    if request.uuids.is_empty() {
+        return Err(ApiError::validation("select at least one server"));
+    }
+    if request.uuids.len() > 50 {
+        return Err(ApiError::validation(
+            "a bulk action can target at most 50 servers",
+        ));
+    }
+    Ok(())
+}
+
+async fn bulk_client(state: &AppState, server: &crate::models::Server) -> Option<NodeClient> {
+    let node = super::client::load_node(state, server.node_id).await.ok()?;
+    NodeClient::new(state, node).await.ok()
+}
+
+async fn bulk_suspend(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    headers: HeaderMap,
+    Json(request): Json<BulkLifecycleRequest>,
+) -> ApiResult<Json<Value>> {
+    auth.require_admin()?;
+    check_bulk_size(&request)?;
+    let reason = bulk_reason(&request)?;
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    let mut results = Vec::new();
+    let mut succeeded = 0usize;
+    for uuid in &request.uuids {
+        match load_server(&state, uuid).await {
+            Ok(server) => {
+                if let Some(node) = bulk_client(&state, &server).await {
+                    let _ = node.power(server.uuid, "kill").await;
+                }
+                let outcome = sqlx::query(
+                    "update servers set suspended = true, status = 'suspended',
+                            suspension_reason = $2, updated_at = now() where id = $1",
+                )
+                .bind(server.id)
+                .bind(&reason)
+                .execute(&state.db)
+                .await;
+                match outcome {
+                    Ok(_) => {
+                        helpers::activity(
+                            &state.db,
+                            server.id,
+                            Some(auth.user.id),
+                            "server:suspended",
+                            json!({ "reason": reason, "bulk": true }),
+                            &ip,
+                        )
+                        .await;
+                        succeeded += 1;
+                        results.push(json!({ "uuid": uuid, "ok": true }));
+                    }
+                    Err(err) => {
+                        results.push(
+                            json!({ "uuid": uuid, "ok": false, "error": err.to_string() }),
+                        )
+                    }
+                }
+            }
+            Err(err) => {
+                results.push(json!({ "uuid": uuid, "ok": false, "error": err.detail }))
+            }
+        }
+    }
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "server.bulk_suspend",
+        "server",
+        auth.user.id,
+        json!({ "succeeded": succeeded, "failed": results.len() - succeeded, "reason": reason }),
+        &ip,
+    )
+    .await;
+    Ok(Json(helpers::ok(json!({
+        "results": results,
+        "succeeded": succeeded,
+        "failed": results.len() - succeeded,
+    }))))
+}
+
+async fn bulk_unsuspend(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    headers: HeaderMap,
+    Json(request): Json<BulkLifecycleRequest>,
+) -> ApiResult<Json<Value>> {
+    auth.require_admin()?;
+    check_bulk_size(&request)?;
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    let mut results = Vec::new();
+    let mut succeeded = 0usize;
+    for uuid in &request.uuids {
+        match load_server(&state, uuid).await {
+            Ok(server) => {
+                let outcome = sqlx::query(
+                    "update servers set suspended = false, status = 'offline',
+                            suspension_reason = null, updated_at = now() where id = $1",
+                )
+                .bind(server.id)
+                .execute(&state.db)
+                .await;
+                match outcome {
+                    Ok(_) => {
+                        helpers::activity(
+                            &state.db,
+                            server.id,
+                            Some(auth.user.id),
+                            "server:unsuspended",
+                            json!({ "bulk": true }),
+                            &ip,
+                        )
+                        .await;
+                        succeeded += 1;
+                        results.push(json!({ "uuid": uuid, "ok": true }));
+                    }
+                    Err(err) => {
+                        results.push(
+                            json!({ "uuid": uuid, "ok": false, "error": err.to_string() }),
+                        )
+                    }
+                }
+            }
+            Err(err) => {
+                results.push(json!({ "uuid": uuid, "ok": false, "error": err.detail }))
+            }
+        }
+    }
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "server.bulk_unsuspend",
+        "server",
+        auth.user.id,
+        json!({ "succeeded": succeeded, "failed": results.len() - succeeded }),
+        &ip,
+    )
+    .await;
+    Ok(Json(helpers::ok(json!({
+        "results": results,
+        "succeeded": succeeded,
+        "failed": results.len() - succeeded,
+    }))))
+}
+
+async fn bulk_delete(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    headers: HeaderMap,
+    Json(request): Json<BulkLifecycleRequest>,
+) -> ApiResult<Json<Value>> {
+    auth.require_admin()?;
+    check_bulk_size(&request)?;
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    let mut results = Vec::new();
+    let mut succeeded = 0usize;
+    for uuid in &request.uuids {
+        match load_server(&state, uuid).await {
+            Ok(server) => {
+                if let Some(node) = bulk_client(&state, &server).await {
+                    if let Err(err) = node.delete_server(server.uuid, true).await {
+                        tracing::warn!(server = %server.uuid, error = %err, "node delete failed; removing database record");
+                    }
+                }
+                let outcome = sqlx::query("delete from servers where id = $1")
+                    .bind(server.id)
+                    .execute(&state.db)
+                    .await;
+                match outcome {
+                    Ok(_) => {
+                        succeeded += 1;
+                        results.push(json!({ "uuid": uuid, "ok": true }));
+                    }
+                    Err(err) => {
+                        results.push(
+                            json!({ "uuid": uuid, "ok": false, "error": err.to_string() }),
+                        )
+                    }
+                }
+            }
+            Err(err) => {
+                results.push(json!({ "uuid": uuid, "ok": false, "error": err.detail }))
+            }
+        }
+    }
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "server.bulk_deleted",
+        "server",
+        auth.user.id,
+        json!({ "succeeded": succeeded, "failed": results.len() - succeeded }),
+        &ip,
+    )
+    .await;
+    Ok(Json(helpers::ok(json!({
+        "results": results,
+        "succeeded": succeeded,
+        "failed": results.len() - succeeded,
+    }))))
 }

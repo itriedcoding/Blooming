@@ -60,7 +60,7 @@ async fn run_due(state: &AppState) {
     }
 }
 
-async fn execute(state: &AppState, schedule: &Schedule) -> ApiResult<()> {
+pub(crate) async fn execute(state: &AppState, schedule: &Schedule) -> ApiResult<()> {
     let server = sqlx::query_as::<_, Server>(
         "select id, uuid, uuid_short, name, description, owner_id, node_id, egg_id,
                 allocation_id, memory_mb, swap_mb, disk_mb, io_weight, cpu_percent,

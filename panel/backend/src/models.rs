@@ -60,6 +60,8 @@ pub struct ApiKey {
     #[serde(skip_serializing)]
     pub token_hash: String,
     pub permissions: Value,
+    #[serde(default)]
+    pub allowed_ips: Vec<String>,
     pub last_used_at: Option<DateTime<Utc>>,
     pub expires_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,

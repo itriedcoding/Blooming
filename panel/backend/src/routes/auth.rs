@@ -25,6 +25,8 @@ use crate::state::AppState;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/auth/login", post(login))
+        .route("/auth/register", post(register))
+        .route("/auth/site", get(site))
         .route("/auth/logout", post(logout))
         .route("/auth/me", get(me))
         .route("/auth/password", post(change_password))
@@ -426,4 +428,189 @@ pub async fn ensure_server_usable(
     }
     let _ = Utc::now();
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Public registration + site info (1.1.0)
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct RegisterRequest {
+    pub username: String,
+    pub email: String,
+    #[serde(default)]
+    pub name_first: Option<String>,
+    #[serde(default)]
+    pub name_last: Option<String>,
+    pub password: String,
+    #[serde(default)]
+    pub invite_code: Option<String>,
+}
+
+async fn register(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    jar: CookieJar,
+    Json(request): Json<RegisterRequest>,
+) -> ApiResult<(CookieJar, Json<serde_json::Value>)> {
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    state
+        .limiter
+        .check("register", &ip, 5, Duration::from_secs(3600))
+        .await?;
+
+    if setting_bool(&state, "maintenance_mode").await {
+        return Err(ApiError::unavailable(
+            "the panel is in maintenance mode; registration is unavailable",
+        ));
+    }
+
+    let username = helpers::validate_username(&request.username)?;
+    let email = helpers::validate_email(&request.email)?;
+    if request.password.len() < 8 {
+        return Err(ApiError::validation(
+            "password must be at least 8 characters",
+        ));
+    }
+    if request.password.len() > 512 {
+        return Err(ApiError::validation("password is too long"));
+    }
+    let name_first = request.name_first.clone().unwrap_or_default();
+    let name_last = request.name_last.clone().unwrap_or_default();
+    if name_first.len() > 100 || name_last.len() > 100 {
+        return Err(ApiError::validation(
+            "first and last names must be 100 characters or fewer",
+        ));
+    }
+
+    // An invite code is validated whenever one is supplied, and it also
+    // grants access while open registration is disabled.
+    let invite_code = request
+        .invite_code
+        .as_deref()
+        .map(str::trim)
+        .filter(|code| !code.is_empty());
+    let mut invite_id: Option<Uuid> = None;
+    if let Some(code) = invite_code {
+        let row = sqlx::query_as::<_, (Uuid, Option<i32>, i32, Option<chrono::DateTime<Utc>>)>(
+            "select id, max_uses, uses, expires_at from invite_codes where code = $1",
+        )
+        .bind(code)
+        .fetch_optional(&state.db)
+        .await?;
+        let (id, max_uses, uses, expires_at) =
+            row.ok_or_else(|| ApiError::validation("invalid invite code"))?;
+        if expires_at.map(|at| at < Utc::now()).unwrap_or(false) {
+            return Err(ApiError::validation("this invite code has expired"));
+        }
+        if max_uses.map(|max| uses >= max).unwrap_or(false) {
+            return Err(ApiError::validation(
+                "this invite code has been fully used",
+            ));
+        }
+        invite_id = Some(id);
+    }
+
+    if invite_id.is_none() && !setting_bool(&state, "allow_registration").await {
+        return Err(ApiError::forbidden(
+            "registration is currently disabled; an invite code is required",
+        ));
+    }
+
+    let taken: bool = sqlx::query_scalar(
+        "select exists(select 1 from users where username = $1 or lower(email) = lower($2))",
+    )
+    .bind(&username)
+    .bind(&email)
+    .fetch_one(&state.db)
+    .await?;
+    if taken {
+        return Err(ApiError::validation(
+            "an account with this username or email already exists",
+        ));
+    }
+
+    let server_limit: i32 =
+        sqlx::query_scalar::<_, serde_json::Value>("select value from settings where key = 'default_server_limit'")
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|value| value.as_i64())
+            .unwrap_or(5) as i32;
+
+    let password_hash = hash_password(&request.password).await?;
+    let mut tx = state.db.begin().await?;
+    let user = sqlx::query_as::<_, User>(
+        "insert into users (username, email, password_hash, name_first, name_last,
+                            is_admin, root_admin, server_limit)
+         values ($1, $2, $3, $4, $5, false, false, $6)
+         returning id, uuid, username, email, name_first, name_last, password_hash, is_admin,
+                   root_admin, suspended, server_limit, memory_limit_mb, disk_limit_mb,
+                   cpu_limit, created_at, updated_at",
+    )
+    .bind(&username)
+    .bind(&email)
+    .bind(&password_hash)
+    .bind(&name_first)
+    .bind(&name_last)
+    .bind(server_limit)
+    .fetch_one(&mut *tx)
+    .await?;
+    if let Some(id) = invite_id {
+        sqlx::query("update invite_codes set uses = uses + 1 where id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+
+    let user_agent = helpers::user_agent(&headers);
+    let (token, _session) = create_session(
+        &state.db,
+        user.id,
+        &ip,
+        &user_agent,
+        state.cfg.session_lifetime_hours,
+    )
+    .await?;
+    helpers::audit(
+        &state.db,
+        Some(&user),
+        "auth.registered",
+        "user",
+        user.id,
+        json!({ "via_invite": invite_id.is_some() }),
+        &ip,
+    )
+    .await;
+
+    let cookie = session_cookie(&state.cfg, token, state.cfg.session_lifetime_hours);
+    Ok((
+        jar.add(cookie),
+        Json(json!({
+            "data": {
+                "user": user,
+                "permissions": { "admin": false, "root_admin": false }
+            }
+        })),
+    ))
+}
+
+/// Public, unauthenticated panel information used by the login and
+/// registration pages: branding, whether registration is open and any
+/// announcement the administrators want shown before sign-in.
+async fn site(State(state): State<AppState>) -> ApiResult<Json<serde_json::Value>> {
+    Ok(Json(json!({
+        "data": {
+            "panel_name": setting_string(&state, "panel_name")
+                .await
+                .unwrap_or_else(|| "Blooming".into()),
+            "allow_registration": setting_bool(&state, "allow_registration").await,
+            "maintenance_mode": setting_bool(&state, "maintenance_mode").await,
+            "maintenance_message": setting_string(&state, "maintenance_message").await,
+            "login_announcement": setting_string(&state, "login_announcement").await,
+            "version": env!("CARGO_PKG_VERSION"),
+        }
+    })))
 }

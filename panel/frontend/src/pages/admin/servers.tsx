@@ -13,6 +13,7 @@ import {
   RotateCw,
   Server as ServerIcon,
   Square,
+  StickyNote,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -122,6 +123,28 @@ export default function AdminServersPage() {
   const [cloneTarget, setCloneTarget] = useState<ServerSummary | null>(null);
   const [cloneName, setCloneName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [suspendTarget, setSuspendTarget] = useState<ServerSummary | null>(null);
+  const [suspendReason, setSuspendReason] = useState("");
+  const [notesTarget, setNotesTarget] = useState<ServerSummary | null>(null);
+  const [notesDraft, setNotesDraft] = useState<string | null>(null);
+
+  const notesQuery = useQuery({
+    queryKey: ["server-notes", notesTarget?.uuid],
+    queryFn: async () => (await api.client.notes(notesTarget?.uuid ?? "")).data,
+    enabled: Boolean(notesTarget),
+  });
+
+  const saveNotes = useMutation({
+    mutationFn: () =>
+      api.admin.updateAdminNotes(notesTarget?.uuid ?? "", notesDraft ?? ""),
+    onSuccess: () => {
+      toast.success("Administrator note saved");
+      setNotesTarget(null);
+      setNotesDraft(null);
+      void queryClient.invalidateQueries({ queryKey: ["server-notes"] });
+    },
+    onError: (error) => toast.error(message(error, "Unable to save note")),
+  });
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -248,10 +271,14 @@ export default function AdminServersPage() {
   });
 
   const suspend = useMutation({
-    mutationFn: (server: ServerSummary) =>
-      server.suspended ? api.admin.unsuspend(server.uuid) : api.admin.suspend(server.uuid),
-    onSuccess: (_result, server) => {
+    mutationFn: ({ server, reason }: { server: ServerSummary; reason?: string }) =>
+      server.suspended
+        ? api.admin.unsuspend(server.uuid)
+        : api.admin.suspend(server.uuid, reason),
+    onSuccess: (_result, { server }) => {
       toast.success(server.suspended ? "Server unsuspended" : "Server suspended");
+      setSuspendTarget(null);
+      setSuspendReason("");
       invalidate();
     },
     onError: (error) => toast.error(message(error, "Unable to change suspension")),
@@ -311,25 +338,11 @@ export default function AdminServersPage() {
   });
 
   const bulkSuspend = useMutation({
-    mutationFn: async ({
-      servers: targets,
-      suspended,
-    }: {
-      servers: ServerSummary[];
-      suspended: boolean;
-    }) => {
-      const failed: string[] = [];
-      let succeeded = 0;
-      for (const target of targets) {
-        try {
-          if (suspended) await api.admin.suspend(target.uuid);
-          else await api.admin.unsuspend(target.uuid);
-          succeeded += 1;
-        } catch (error) {
-          failed.push(`${target.name}: ${message(error, "failed")}`);
-        }
-      }
-      return { succeeded, failed, suspended };
+    mutationFn: async ({ uuids, suspended }: { uuids: string[]; suspended: boolean }) => {
+      const result = suspended
+        ? await api.admin.bulkSuspend(uuids)
+        : await api.admin.bulkUnsuspend(uuids);
+      return { ...result.data, suspended };
     },
     onSuccess: ({ succeeded, failed, suspended }) => {
       if (succeeded > 0) {
@@ -337,15 +350,29 @@ export default function AdminServersPage() {
           `${suspended ? "Suspended" : "Unsuspended"} ${succeeded} server${succeeded === 1 ? "" : "s"}`,
         );
       }
-      if (failed.length > 0) {
-        toast.error(`${failed.length} server${failed.length === 1 ? "" : "s"} could not be updated`, {
-          description: failed.slice(0, 3).join(" · "),
-        });
+      if (failed > 0) {
+        toast.error(`${failed} server${failed === 1 ? "" : "s"} could not be updated`);
       }
       setSelected([]);
       invalidate();
     },
     onError: (error) => toast.error(message(error, "Bulk suspension failed")),
+  });
+
+  const bulkDelete = useMutation({
+    mutationFn: (uuids: string[]) => api.admin.bulkDelete(uuids),
+    onSuccess: (result) => {
+      const { succeeded, failed } = result.data;
+      if (succeeded > 0) {
+        toast.success(`Deleted ${succeeded} server${succeeded === 1 ? "" : "s"}`);
+      }
+      if (failed > 0) {
+        toast.error(`${failed} server${failed === 1 ? "" : "s"} could not be deleted`);
+      }
+      setSelected([]);
+      invalidate();
+    },
+    onError: (error) => toast.error(message(error, "Bulk delete failed")),
   });
 
   const bulkReinstall = useMutation({
@@ -524,7 +551,7 @@ export default function AdminServersPage() {
               confirmLabel="Suspend"
               destructive
               pending={bulkSuspend.isPending}
-              onConfirm={() => bulkSuspend.mutate({ servers: selectedServers, suspended: true })}
+              onConfirm={() => bulkSuspend.mutate({ uuids: selected, suspended: true })}
               trigger={
                 <Button
                   variant="secondary"
@@ -542,11 +569,30 @@ export default function AdminServersPage() {
               size="sm"
               className="h-7 px-2 text-[10.5px]"
               disabled={bulkSuspend.isPending}
-              onClick={() => bulkSuspend.mutate({ servers: selectedServers, suspended: false })}
+              onClick={() => bulkSuspend.mutate({ uuids: selected, suspended: false })}
             >
               <Power className="h-3 w-3" />
               Unsuspend
             </Button>
+            <ConfirmDialog
+              title="Delete selected servers"
+              description={`Delete ${selected.length} selected server${selected.length === 1 ? "" : "s"}? Containers and their data on the nodes will be removed. This cannot be undone.`}
+              confirmLabel="Delete servers"
+              destructive
+              pending={bulkDelete.isPending}
+              onConfirm={() => bulkDelete.mutate(selected)}
+              trigger={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-7 px-2 text-[10.5px]"
+                  disabled={bulkDelete.isPending}
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Delete
+                </Button>
+              }
+            />
             <ConfirmDialog
               title="Reinstall selected servers"
               description={`Reinstall ${selected.length} selected server${selected.length === 1 ? "" : "s"}? The install script runs again and existing server files may be replaced depending on the egg.`}
@@ -712,9 +758,27 @@ export default function AdminServersPage() {
                         size="icon-sm"
                         title={server.suspended ? "Unsuspend" : "Suspend"}
                         disabled={suspend.isPending}
-                        onClick={() => suspend.mutate(server)}
+                        onClick={() => {
+                          if (server.suspended) {
+                            suspend.mutate({ server });
+                          } else {
+                            setSuspendReason("");
+                            setSuspendTarget(server);
+                          }
+                        }}
                       >
                         <Power className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title="Administrator notes"
+                        onClick={() => {
+                          setNotesDraft(null);
+                          setNotesTarget(server);
+                        }}
+                      >
+                        <StickyNote className="h-3.5 w-3.5" />
                       </Button>
                       <Button
                         variant="ghost"
@@ -770,6 +834,99 @@ export default function AdminServersPage() {
 
         {meta ? <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPage={setPage} /> : null}
       </Card>
+
+      <Dialog
+        open={suspendTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setSuspendTarget(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Suspend {suspendTarget?.name}</DialogTitle>
+            <DialogDescription>
+              The server is stopped and panel access is blocked until it is unsuspended. The
+              reason, when given, is shown to the owner on their dashboard and server page.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="suspend-reason">Reason (optional)</Label>
+            <Textarea
+              id="suspend-reason"
+              value={suspendReason}
+              maxLength={500}
+              onChange={(event) => setSuspendReason(event.target.value)}
+              placeholder="e.g. Abuse report under review — contact support"
+              className="min-h-[70px]"
+            />
+            <p className="text-right text-[10px] text-neutral-700">{suspendReason.length}/500</p>
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setSuspendTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={suspend.isPending || !suspendTarget}
+              onClick={() =>
+                suspendTarget &&
+                suspend.mutate({ server: suspendTarget, reason: suspendReason.trim() || undefined })
+              }
+            >
+              {suspend.isPending ? <Spinner /> : <Power className="h-3.5 w-3.5" />}
+              Suspend server
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={notesTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setNotesTarget(null);
+            setNotesDraft(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Administrator notes — {notesTarget?.name}</DialogTitle>
+            <DialogDescription>
+              Only administrators can read this note. The owner&apos;s own notes live on the
+              server settings page and are separate.
+            </DialogDescription>
+          </DialogHeader>
+          {notesQuery.isLoading ? (
+            <LoadingTable rows={2} columns={1} />
+          ) : (
+            <Textarea
+              value={notesDraft ?? notesQuery.data?.admin_notes ?? ""}
+              maxLength={5000}
+              rows={5}
+              onChange={(event) => setNotesDraft(event.target.value)}
+              placeholder="Internal note about this server…"
+            />
+          )}
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setNotesTarget(null);
+                setNotesDraft(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={saveNotes.isPending || notesQuery.isLoading}
+              onClick={() => saveNotes.mutate()}
+            >
+              {saveNotes.isPending ? <Spinner /> : null}
+              Save note
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={createOpen}

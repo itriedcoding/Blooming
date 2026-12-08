@@ -115,10 +115,82 @@ function upload(
   });
 }
 
+export interface SiteInfo {
+  panel_name: string;
+  allow_registration: boolean;
+  maintenance_mode: boolean;
+  maintenance_message: string | null;
+  login_announcement: string | null;
+  version: string;
+}
+
+export interface ServerExtrasEntry {
+  tags: string[];
+  favorite: boolean;
+  suspension_reason: string | null;
+}
+
+export type ServerExtras = Record<string, ServerExtrasEntry>;
+
+export interface InviteCode {
+  id: string;
+  code: string;
+  max_uses: number | null;
+  uses: number;
+  expires_at: string | null;
+  created_at: string;
+  created_by: string | null;
+  exhausted: boolean;
+  expired: boolean;
+}
+
+export interface BulkLifecycleResult {
+  results: { uuid: string; ok: boolean; error?: string }[];
+  succeeded: number;
+  failed: number;
+}
+
+export interface NodeMetricSample {
+  recorded_at: string;
+  servers_total: number;
+  servers_running: number;
+  cpu_percent: number;
+  memory_bytes: number;
+  disk_bytes: number;
+}
+
+export interface AdminUserServer {
+  uuid: string;
+  name: string;
+  status: string;
+  suspended: boolean;
+  install_status: string;
+  memory_mb: number;
+  disk_mb: number;
+  cpu_percent: number;
+  node: string;
+  egg: string;
+  created_at: string;
+}
+
+export interface FileSearchResult {
+  results: { name: string; path: string; directory: boolean; size: number }[];
+  truncated: boolean;
+}
+
 export const api = {
   auth: {
     login: (body: { username: string; password: string }) =>
       request<{ data: T.LoginResult }>("/auth/login", { method: "POST", body }),
+    register: (body: {
+      username: string;
+      email: string;
+      password: string;
+      name_first?: string;
+      name_last?: string;
+      invite_code?: string;
+    }) => request<{ data: { user: T.User } }>("/auth/register", { method: "POST", body }),
+    site: () => request<{ data: SiteInfo }>("/auth/site"),
     logout: () => request<{ data: boolean }>("/auth/logout", { method: "POST" }),
     me: () => request<{ data: T.AuthMe }>("/auth/me"),
     password: (body: { current_password: string; new_password: string }) =>
@@ -182,12 +254,40 @@ export const api = {
         { method: "PATCH", body },
       ),
     apiKeys: () => request<{ data: T.ApiKey[] }>("/client/api-keys"),
-    createApiKey: (body: { name: string; expires_in_days?: number }) =>
+    createApiKey: (body: { name: string; expires_in_days?: number; allowed_ips?: string[] }) =>
       request<{ data: { key: T.ApiKey; token: string }; meta: { notice: string } }>(
         "/client/api-keys",
         { method: "POST", body },
       ),
     deleteApiKey: (id: string) => request<void>(`/client/api-keys/${id}`, { method: "DELETE" }),
+
+    serverExtras: () => request<{ data: ServerExtras }>("/client/server-extras"),
+    tags: (uuid: string) =>
+      request<{ data: { tags: string[] } }>(`/client/servers/${uuid}/tags`),
+    setTags: (uuid: string, tags: string[]) =>
+      request<{ data: { tags: string[] } }>(`/client/servers/${uuid}/tags`, {
+        method: "PUT",
+        body: { tags },
+      }),
+    notes: (uuid: string) =>
+      request<{ data: { notes: string; admin_notes: string | null } }>(
+        `/client/servers/${uuid}/notes`,
+      ),
+    updateNotes: (uuid: string, notes: string) =>
+      request<{ data: { notes: string } }>(`/client/servers/${uuid}/notes`, {
+        method: "PATCH",
+        body: { notes },
+      }),
+    favorite: (uuid: string) =>
+      request<void>(`/client/servers/${uuid}/favorite`, { method: "POST" }),
+    unfavorite: (uuid: string) =>
+      request<void>(`/client/servers/${uuid}/favorite`, { method: "DELETE" }),
+    accountExportUrl: () => "/api/client/account/export",
+    deleteAccount: (password: string) =>
+      request<{ data: { deleted: boolean } }>("/client/account/delete", {
+        method: "POST",
+        body: { password },
+      }),
   },
 
   files: {
@@ -237,6 +337,10 @@ export const api = {
     upload,
     downloadUrl: (uuid: string, path: string) =>
       `/api/client/servers/${uuid}/files/download${qs({ path })}`,
+    search: (uuid: string, query: string, path = "/") =>
+      request<{ data: FileSearchResult }>(
+        `/client/servers/${uuid}/files/search${qs({ q: query, path })}`,
+      ),
   },
 
   backups: {
@@ -275,6 +379,10 @@ export const api = {
     removeTask: (uuid: string, id: string, taskId: string) =>
       request<void>(`/client/servers/${uuid}/schedules/${id}/tasks/${taskId}`, {
         method: "DELETE",
+      }),
+    runNow: (uuid: string, id: string) =>
+      request<{ data: { queued: boolean } }>(`/client/servers/${uuid}/schedules/${id}/run`, {
+        method: "POST",
       }),
   },
 
@@ -341,12 +449,50 @@ export const api = {
         body,
       }),
     deleteServer: (uuid: string) => request<void>(`/admin/servers/${uuid}`, { method: "DELETE" }),
-    suspend: (uuid: string) =>
-      request<{ data: { suspended: boolean } }>(`/admin/servers/${uuid}/suspend`, { method: "POST" }),
+    suspend: (uuid: string, reason?: string) =>
+      request<{ data: { suspended: boolean; reason: string | null } }>(
+        `/admin/servers/${uuid}/suspend`,
+        { method: "POST", body: reason ? { reason } : {} },
+      ),
     unsuspend: (uuid: string) =>
       request<{ data: { suspended: boolean } }>(`/admin/servers/${uuid}/unsuspend`, {
         method: "POST",
       }),
+    bulkSuspend: (uuids: string[], reason?: string) =>
+      request<{ data: BulkLifecycleResult }>("/admin/servers/bulk/suspend", {
+        method: "POST",
+        body: { uuids, reason },
+      }),
+    bulkUnsuspend: (uuids: string[]) =>
+      request<{ data: BulkLifecycleResult }>("/admin/servers/bulk/unsuspend", {
+        method: "POST",
+        body: { uuids },
+      }),
+    bulkDelete: (uuids: string[]) =>
+      request<{ data: BulkLifecycleResult }>("/admin/servers/bulk/delete", {
+        method: "POST",
+        body: { uuids },
+      }),
+    updateAdminNotes: (uuid: string, notes: string) =>
+      request<{ data: { admin_notes: string } }>(`/admin/servers/${uuid}/notes`, {
+        method: "PATCH",
+        body: { notes },
+      }),
+    invites: () => request<T.ApiList<InviteCode>>("/admin/invites"),
+    createInvite: (body: { code?: string; max_uses?: number; expires_in_days?: number }) =>
+      request<{ data: InviteCode }>("/admin/invites", { method: "POST", body }),
+    deleteInvite: (id: string) => request<void>(`/admin/invites/${id}`, { method: "DELETE" }),
+    userServers: (id: string) =>
+      request<T.ApiList<AdminUserServer>>(`/admin/users/${id}/servers`),
+    impersonate: (id: string) =>
+      request<{ data: { user: T.User; impersonated_by: string } }>(
+        `/admin/users/${id}/impersonate`,
+        { method: "POST" },
+      ),
+    nodeMetrics: (id: string, hours = 24) =>
+      request<{ data: { hours: number; samples: NodeMetricSample[] } }>(
+        `/admin/nodes/${id}/metrics${qs({ hours })}`,
+      ),
     reinstall: (uuid: string) =>
       request<{ data: { install_status: string } }>(`/admin/servers/${uuid}/reinstall`, {
         method: "POST",

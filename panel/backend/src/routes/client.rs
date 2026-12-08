@@ -1189,7 +1189,7 @@ async fn update_account(
 async fn list_api_keys(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Json<Value>> {
     let keys = sqlx::query_as::<_, ApiKey>(
         "select id, user_id, name, key_type, identifier, token_hash, permissions,
-                last_used_at, expires_at, created_at
+                last_used_at, expires_at, created_at, allowed_ips
          from api_keys where user_id = $1 order by created_at desc",
     )
     .bind(auth.user.id)
@@ -1203,6 +1203,8 @@ pub struct CreateApiKey {
     pub name: String,
     #[serde(default)]
     pub expires_in_days: Option<i64>,
+    #[serde(default)]
+    pub allowed_ips: Vec<String>,
 }
 
 async fn create_api_key(
@@ -1216,18 +1218,39 @@ async fn create_api_key(
         .expires_in_days
         .filter(|days| *days > 0)
         .map(|days| Utc::now() + chrono::Duration::days(days.min(3650)));
+    let mut allowed_ips: Vec<String> = Vec::new();
+    for raw in &request.allowed_ips {
+        let ip = raw.trim();
+        if ip.is_empty() {
+            continue;
+        }
+        if ip.parse::<std::net::IpAddr>().is_err() {
+            return Err(ApiError::validation(format!(
+                "'{ip}' is not a valid IP address"
+            )));
+        }
+        if !allowed_ips.contains(&ip.to_string()) {
+            allowed_ips.push(ip.to_string());
+        }
+    }
+    if allowed_ips.len() > 20 {
+        return Err(ApiError::validation(
+            "an API key may allow at most 20 IP addresses",
+        ));
+    }
     let (identifier, token, hash) = new_api_key();
     let key = sqlx::query_as::<_, ApiKey>(
-        "insert into api_keys (user_id, name, identifier, token_hash, expires_at)
-         values ($1, $2, $3, $4, $5)
+        "insert into api_keys (user_id, name, identifier, token_hash, expires_at, allowed_ips)
+         values ($1, $2, $3, $4, $5, $6)
          returning id, user_id, name, key_type, identifier, token_hash, permissions,
-                   last_used_at, expires_at, created_at",
+                   last_used_at, expires_at, created_at, allowed_ips",
     )
     .bind(auth.user.id)
     .bind(&name)
     .bind(&identifier)
     .bind(&hash)
     .bind(expires_at)
+    .bind(&allowed_ips)
     .fetch_one(&state.db)
     .await?;
 

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Boxes, Cpu, Lock, ShieldCheck, Terminal } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, Boxes, Cpu, Lock, Megaphone, ShieldCheck, Terminal } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { securityApi } from "@/lib/features/security";
 import { ME_QUERY_KEY } from "@/lib/auth";
@@ -28,6 +28,12 @@ export default function LoginPage() {
   const location = useLocation();
   const queryClient = useQueryClient();
   const setSession = useAuthStore((state) => state.setSession);
+
+  const site = useQuery({
+    queryKey: ["site-info"],
+    queryFn: async () => (await api.auth.site()).data,
+    staleTime: 60_000,
+  });
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -105,7 +111,7 @@ export default function LoginPage() {
         </div>
 
         <div className="relative flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-neutral-700">
-          <span>Blooming Panel 1.0</span>
+          <span>Blooming Panel {site.data?.version ?? "1.1.0"}</span>
           <a href="/docs/" className="transition-colors hover:text-neutral-400">
             Documentation
           </a>
@@ -126,11 +132,30 @@ export default function LoginPage() {
               <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-md border border-neutral-800 bg-neutral-900">
                 <Lock className="h-4 w-4 text-neutral-400" />
               </div>
-              <h2 className="text-[20px] font-medium tracking-tight text-neutral-100">Sign in to Blooming</h2>
+              <h2 className="text-[20px] font-medium tracking-tight text-neutral-100">
+                Sign in to {site.data?.panel_name ?? "Blooming"}
+              </h2>
               <p className="mt-1 text-[12.5px] text-neutral-500">
                 Use your panel account to access your servers.
               </p>
             </div>
+
+            {site.data?.login_announcement ? (
+              <div className="mb-4 flex items-start gap-2 rounded-md border border-sky-900/60 bg-sky-950/20 px-3 py-2.5 text-xs leading-relaxed text-sky-200">
+                <Megaphone className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{site.data.login_announcement}</span>
+              </div>
+            ) : null}
+
+            {site.data?.maintenance_mode ? (
+              <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-900/60 bg-amber-950/20 px-3 py-2.5 text-xs leading-relaxed text-amber-200">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {site.data.maintenance_message ||
+                    "The panel is in maintenance mode. Only administrators can sign in."}
+                </span>
+              </div>
+            ) : null}
 
             <form onSubmit={submit} className="space-y-4">
               {error ? <ErrorNotice message={error} /> : null}
@@ -195,6 +220,15 @@ export default function LoginPage() {
                 {mutation.isPending ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : <ArrowRight className="h-4 w-4" />}
               </Button>
             </form>
+
+            {site.data?.allow_registration ? (
+              <div className="mt-6 text-center text-[12px] text-neutral-500">
+                New to {site.data.panel_name}?{" "}
+                <Link to="/register" className="text-neutral-200 underline-offset-2 hover:underline">
+                  Create an account
+                </Link>
+              </div>
+            ) : null}
 
             <div className="mt-6 border-t border-neutral-900 pt-4 text-[10.5px] leading-relaxed text-neutral-600">
               Sessions are stored server-side and bound to an HttpOnly cookie. API access uses

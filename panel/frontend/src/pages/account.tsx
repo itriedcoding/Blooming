@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, KeyRound, Laptop, Palette, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Check, Download, KeyRound, Laptop, Palette, Plus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, formatMegabytes, formatRelative } from "@/lib/utils";
 import { ACCENT_SWATCHES, THEME_PRESETS, presetPreview } from "@/lib/themes";
 import { useThemeStore } from "@/stores/theme";
+import { useAuthStore } from "@/stores/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -173,8 +175,12 @@ export default function AccountPage() {
   const [profile, setProfile] = useState({ name_first: "", name_last: "", email: "" });
   const [passwords, setPasswords] = useState({ current: "", next: "", confirm: "" });
   const [keyName, setKeyName] = useState("");
+  const [keyIps, setKeyIps] = useState("");
   const [keyDialog, setKeyDialog] = useState(false);
   const [token, setToken] = useState<string | null>(null);
+  const [deletePassword, setDeletePassword] = useState("");
+  const navigate = useNavigate();
+  const clearSession = useAuthStore((state) => state.clear);
 
   useEffect(() => {
     if (account.data) {
@@ -215,14 +221,33 @@ export default function AccountPage() {
   });
 
   const createKey = useMutation({
-    mutationFn: () => api.client.createApiKey({ name: keyName }),
+    mutationFn: () =>
+      api.client.createApiKey({
+        name: keyName,
+        allowed_ips: keyIps
+          .split(/[\s,]+/)
+          .map((entry) => entry.trim())
+          .filter(Boolean),
+      }),
     onSuccess: (result) => {
       setToken(result.data.token);
       setKeyName("");
+      setKeyIps("");
       setKeyDialog(false);
       void queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     },
     onError: (error) => toast.error(errorMessage(error) ?? "Unable to create API key"),
+  });
+
+  const deleteAccount = useMutation({
+    mutationFn: () => api.client.deleteAccount(deletePassword),
+    onSuccess: () => {
+      clearSession();
+      queryClient.clear();
+      toast.success("Your account has been deleted");
+      navigate("/login", { replace: true });
+    },
+    onError: (error) => toast.error(errorMessage(error) ?? "Unable to delete account"),
   });
 
   const deleteKey = useMutation({
@@ -450,6 +475,18 @@ export default function AccountPage() {
                       {key.identifier} · created {formatRelative(key.created_at)} · last used{" "}
                       {formatRelative(key.last_used_at)}
                     </div>
+                    {key.allowed_ips.length > 0 ? (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {key.allowed_ips.map((ip) => (
+                          <span
+                            key={ip}
+                            className="rounded border border-neutral-800 bg-neutral-950 px-1.5 py-0.5 font-mono text-[9.5px] text-neutral-400"
+                          >
+                            {ip}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
                 <ConfirmDialog
@@ -489,6 +526,20 @@ export default function AccountPage() {
               onChange={(event) => setKeyName(event.target.value)}
             />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="key-ips">Allowed IP addresses (optional)</Label>
+            <Input
+              id="key-ips"
+              placeholder="203.0.113.10, 2001:db8::1"
+              value={keyIps}
+              onChange={(event) => setKeyIps(event.target.value)}
+            />
+            <p className="text-[10.5px] leading-relaxed text-neutral-600">
+              Comma or space separated. When set, the key is rejected from any other address —
+              only use this when the panel can see your real client IP (direct connections or a
+              trusted proxy).
+            </p>
+          </div>
           <DialogFooter>
             <Button variant="secondary" onClick={() => setKeyDialog(false)}>
               Cancel
@@ -499,6 +550,62 @@ export default function AccountPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Your data</CardTitle>
+          <CardDescription>
+            Download a JSON export of your account: profile, servers, API key metadata, sessions,
+            recent activity and support tickets. Secrets and password hashes are never included.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => window.location.assign(api.client.accountExportUrl())}
+          >
+            <Download className="h-3.5 w-3.5" /> Download account export
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card className="border-red-900/50">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-red-300">
+            <TriangleAlert className="h-4 w-4" /> Danger zone
+          </CardTitle>
+          <CardDescription>
+            Permanently delete your account. This is blocked while you still own servers — delete
+            or transfer them first. Root administrator accounts cannot be deleted.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="max-w-sm space-y-1.5">
+            <Label htmlFor="delete-password">Confirm with your password</Label>
+            <Input
+              id="delete-password"
+              type="password"
+              autoComplete="current-password"
+              value={deletePassword}
+              onChange={(event) => setDeletePassword(event.target.value)}
+              placeholder="Current password"
+            />
+          </div>
+          <ConfirmDialog
+            title="Delete your account?"
+            description="Your profile, sessions, API keys and preferences will be removed permanently. This cannot be undone."
+            confirmLabel="Delete account"
+            pending={deleteAccount.isPending}
+            onConfirm={() => deleteAccount.mutate()}
+            trigger={
+              <Button variant="destructive-outline" size="sm" disabled={!deletePassword}>
+                <Trash2 className="h-3.5 w-3.5" /> Delete my account
+              </Button>
+            }
+          />
+        </CardContent>
+      </Card>
 
       <Dialog open={token !== null} onOpenChange={(open) => !open && setToken(null)}>
         <DialogContent>

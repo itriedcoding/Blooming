@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut, Pencil, Plus, ShieldCheck, Trash2, Users as UsersIcon } from "lucide-react";
+import { LogIn, LogOut, Pencil, Plus, Server as ServerIcon, ShieldCheck, Trash2, Users as UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
+import { ME_QUERY_KEY } from "@/lib/auth";
 import { systemApi } from "@/lib/features/system";
 import { formatDateTime, formatMegabytes, formatRelative } from "@/lib/utils";
 import type { User } from "@/lib/types";
@@ -38,6 +39,7 @@ import {
   Pagination,
   SearchField,
   Spinner,
+  StatusBadge,
 } from "@/components/common";
 
 interface UserFormState {
@@ -165,6 +167,34 @@ export default function AdminUsersPage() {
       invalidate();
     },
     onError: (error) => toast.error(error instanceof ApiError ? error.message : "Unable to update user"),
+  });
+
+  const navigate = useNavigate();
+  const setSession = useAuthStore((state) => state.setSession);
+  const [serversFor, setServersFor] = useState<User | null>(null);
+
+  const userServers = useQuery({
+    queryKey: ["admin-user-servers", serversFor?.id],
+    queryFn: async () => (await api.admin.userServers(serversFor?.id ?? "")).data,
+    enabled: Boolean(serversFor),
+  });
+
+  const impersonate = useMutation({
+    mutationFn: (user: User) => api.admin.impersonate(user.id),
+    onSuccess: async (_result, user) => {
+      const me = await queryClient.fetchQuery({
+        queryKey: ME_QUERY_KEY,
+        queryFn: async () => (await api.auth.me()).data,
+      });
+      setSession(me);
+      queryClient.removeQueries({ queryKey: ["admin-users"] });
+      toast.success(
+        `You are now signed in as ${user.username}. Sign out and back in to return to your admin account.`,
+      );
+      navigate("/", { replace: true });
+    },
+    onError: (error) =>
+      toast.error(error instanceof ApiError ? error.message : "Unable to impersonate user"),
   });
 
   const revokeSessions = useMutation({
@@ -311,6 +341,35 @@ export default function AdminUsersPage() {
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`View servers owned by ${user.username}`}
+                        title="View servers"
+                        onClick={() => setServersFor(user)}
+                      >
+                        <ServerIcon className="h-3.5 w-3.5" />
+                      </Button>
+                      {user.id !== currentUser?.id ? (
+                        <ConfirmDialog
+                          title={`Sign in as ${user.username}?`}
+                          description="Your browser session switches to this account so you can see exactly what they see. The switch is recorded in the audit log. Sign out and back in with your own credentials to return."
+                          confirmLabel="Sign in as user"
+                          destructive={false}
+                          pending={impersonate.isPending}
+                          onConfirm={() => impersonate.mutate(user)}
+                          trigger={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Impersonate ${user.username}`}
+                              title="Impersonate"
+                            >
+                              <LogIn className="h-3.5 w-3.5" />
+                            </Button>
+                          }
+                        />
+                      ) : null}
                       {isRoot && user.id !== currentUser?.id ? (
                         <ConfirmDialog
                           title="Revoke sessions"
@@ -362,6 +421,63 @@ export default function AdminUsersPage() {
           <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPage={setPage} />
         ) : null}
       </Card>
+
+      <Dialog
+        open={serversFor !== null}
+        onOpenChange={(open) => {
+          if (!open) setServersFor(null);
+        }}
+      >
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Servers owned by {serversFor?.username}</DialogTitle>
+            <DialogDescription>
+              Every server this account owns, across all nodes.
+            </DialogDescription>
+          </DialogHeader>
+          {userServers.isLoading ? (
+            <LoadingTable rows={3} columns={3} />
+          ) : userServers.isError ? (
+            <ErrorNotice
+              message={
+                userServers.error instanceof ApiError
+                  ? userServers.error.message
+                  : "Unable to load servers"
+              }
+            />
+          ) : (userServers.data ?? []).length === 0 ? (
+            <p className="py-4 text-center text-xs text-neutral-600">
+              This account does not own any servers.
+            </p>
+          ) : (
+            <div className="max-h-[50vh] divide-y divide-neutral-900 overflow-y-auto">
+              {(userServers.data ?? []).map((server) => (
+                <div key={server.uuid} className="flex items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <Link
+                      to={`/servers/${server.uuid}`}
+                      className="block truncate text-[12.5px] font-medium text-neutral-100 hover:underline"
+                      onClick={() => setServersFor(null)}
+                    >
+                      {server.name}
+                    </Link>
+                    <div className="text-[10.5px] text-neutral-600">
+                      {server.node} · {server.egg} · {formatMegabytes(server.memory_mb)} memory ·{" "}
+                      {formatMegabytes(server.disk_mb)} disk
+                    </div>
+                  </div>
+                  <StatusBadge status={server.suspended ? "suspended" : server.status} />
+                </div>
+              ))}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setServersFor(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={createOpen}

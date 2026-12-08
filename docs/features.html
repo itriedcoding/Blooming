@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Features — Blooming</title>
+<meta name="description" content="What the Blooming panel does: server tags, favorites and notes, schedules, file search, registration and invite codes, API key IP allowlists, bulk administration, impersonation and node load history.">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
+</head>
+<body data-page="features">
+<header class="site-header">
+  <a class="brand" href="index.html"><span class="brand-mark">B</span>Blooming<span class="brand-sub">docs</span></a>
+  <div class="header-search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
+  </div>
+  <div class="header-links">
+    <a href="installation.html">Install</a>
+    <a href="api.html">API</a>
+    <a href="releases.html">Releases</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub</a>
+  </div>
+  <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+</header>
+
+<div class="sidebar-overlay"></div>
+<aside class="sidebar" aria-label="Documentation navigation">
+  <div class="sidebar-search">
+    <input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation">
+  </div>
+  <div class="sidebar-group" data-group="start">
+    <div class="sidebar-title">Getting started</div>
+    <a href="index.html" data-nav="index">Introduction</a>
+    <a href="installation.html" data-nav="installation">Installation</a>
+    <a href="faq.html" data-nav="faq">FAQ</a>
+  </div>
+  <div class="sidebar-group" data-group="platform">
+    <div class="sidebar-title">Platform</div>
+    <a href="architecture.html" data-nav="architecture">Architecture</a>
+    <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
+    <a href="daemon.html" data-nav="daemon">Daemon</a>
+    <a href="api.html" data-nav="api">API reference</a>
+    <a href="features.html" data-nav="features">Features</a>
+    <a href="releases.html" data-nav="releases">Releases</a>
+  </div>
+  <div class="sidebar-group" data-group="resources">
+    <div class="sidebar-title">Resources</div>
+    <a href="architecture.html#performance">Performance budget</a>
+    <a href="installation.html#troubleshooting">Troubleshooting</a>
+    <a href="installation.html#backups">Backup &amp; restore</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
+  </div>
+  <div class="sidebar-footer">Blooming v1.1.0<br>MIT licensed</div>
+</aside>
+
+<main class="shell">
+  <div class="content">
+    <div class="breadcrumbs"><a href="index.html">Docs</a><span class="sep">/</span><span>Platform</span><span class="sep">/</span><span>Features</span></div>
+    <div class="eyebrow"><span class="dot"></span>Panel feature guide</div>
+    <h1>Features</h1>
+    <p class="lead">
+      Everything the panel does on top of the core server lifecycle — organisation,
+      automation, self-service accounts and fleet administration. This page covers the
+      feature set as of Blooming 1.1.0; the <a href="releases.html">release notes</a> list
+      what each version added.
+    </p>
+
+    <h2 id="organising">Organising servers</h2>
+    <h3>Tags</h3>
+    <p>
+      Every server can carry up to ten tags: short lowercase labels (letters, numbers,
+      dashes, underscores) edited from the server's Settings page by anyone with the
+      <code>settings.rename</code> permission. Tags appear on the dashboard cards, are
+      matched by dashboard search, and can be used as a filter.
+    </p>
+    <h3>Favorites</h3>
+    <p>
+      The star on a dashboard card pins that server to the top of your list and powers the
+      Favorites status filter. Favorites are per account — owners and subusers each keep
+      their own.
+    </p>
+    <h3>Dashboard search, filters and sorting</h3>
+    <p>
+      The dashboard searches across server names, nodes, eggs and tags, and can filter by
+      status (running, not running, suspended, favorites) or by a single tag, and sort by
+      name, status or creation date. Pressing <code>/</code> focuses the search box from
+      anywhere in the panel.
+    </p>
+    <h3>Notes</h3>
+    <p>
+      The Settings page of each server has a free-text notes field (up to 5,000 characters)
+      for the people who run it — modpack versions, world seeds, conventions.
+      Administrators additionally keep an <em>admin-only note</em> per server, written from
+      the admin server list; it is never exposed to the owner or subusers.
+    </p>
+
+    <h2 id="files-console">Files and console</h2>
+    <h3>File search</h3>
+    <p>
+      The file manager searches the whole server volume, not just the open folder: type at
+      least two characters and matching files and folders are listed with their full paths,
+      across up to six directory levels. Selecting a result jumps to its folder and opens
+      the file. Requires the <code>file.read</code> permission.
+    </p>
+    <h3>Console log download</h3>
+    <p>
+      The download button in the console header saves everything currently in the terminal
+      buffer as a <code>.log</code> file — useful for attaching crash output to a support
+      ticket before the session is closed.
+    </p>
+
+    <h2 id="schedules">Schedules</h2>
+    <h3>Run now</h3>
+    <p>
+      Any schedule can be triggered immediately from the Schedules page with
+      <strong>Run now</strong>, without changing its cron expression or active state. The
+      same executor as the timed path runs the tasks, so the usual guard rails still apply:
+      suspended or installing servers are skipped, and "only when online" schedules still
+      respect the server state. The run is recorded in the server's activity log and stamps
+      the schedule's last-run time.
+    </p>
+
+    <h2 id="accounts">Accounts and access</h2>
+    <h3>Public registration</h3>
+    <p>
+      When <em>Allow registration</em> is enabled in panel settings, visitors can create an
+      account from the <code>/register</code> page and are signed in immediately. New
+      accounts receive the panel's default server limit and no privileges. Registration is
+      rate-limited per source address and paused while maintenance mode is on.
+    </p>
+    <h3>Invite codes</h3>
+    <p>
+      Administrators manage invite codes under <strong>Admin → Invite codes</strong>. A code
+      can be limited to a number of uses and an expiry date; codes are consumed atomically
+      when a registration completes. While open registration is off, a valid invite code is
+      the only way in — registration with an exhausted or expired code is rejected even when
+      registration is open.
+    </p>
+    <h3>Login announcement and site info</h3>
+    <p>
+      The <em>login announcement</em> panel setting is shown above the sign-in and
+      registration forms — scheduled downtime, migration notices, anything visitors should
+      see before they authenticate. The unauthenticated <code>GET /api/auth/site</code>
+      endpoint exposes the panel name, version, maintenance state and whether registration
+      is open, so the login page always renders the panel's real branding.
+    </p>
+    <h3>API key IP allowlists</h3>
+    <p>
+      Account API keys can be restricted to a list of source IP addresses (up to twenty,
+      IPv4 or IPv6) when the key is created. A request from any other address is rejected
+      with <code>403</code>. Allowlists rely on the panel seeing the real client address:
+      enable <code>TRUST_PROXY</code> when the panel sits behind a reverse proxy, and note
+      that a key with an allowlist is rejected whenever the client address cannot be
+      determined at all.
+    </p>
+    <h3>Account export</h3>
+    <p>
+      <strong>Account → Your data</strong> downloads a JSON export of the signed-in
+      account: profile, owned servers, API key metadata (never secrets or hashes),
+      sessions, recent server activity and support tickets.
+    </p>
+    <h3>Account deletion</h3>
+    <p>
+      Users can delete their own account from the same page by confirming their password.
+      Deletion is refused while the account still owns servers, for the last remaining
+      administrator, and for root administrator accounts.
+    </p>
+
+    <h2 id="administration">Administration</h2>
+    <h3>Suspension reasons</h3>
+    <p>
+      Suspending a server from the admin list accepts an optional reason (up to 500
+      characters). The owner sees it on their dashboard card and on the server page for as
+      long as the suspension lasts; unsuspending clears it. The reason is also written to
+      the server's activity log.
+    </p>
+    <h3>Bulk lifecycle actions</h3>
+    <p>
+      Multi-select on the admin server list now covers the full lifecycle in single API
+      calls — bulk suspend (with one shared reason), bulk unsuspend and bulk delete — in
+      addition to the existing bulk power actions. Each call processes up to 50 servers,
+      reports per-server results, and writes one summary audit entry.
+    </p>
+    <h3>Impersonation</h3>
+    <p>
+      The <strong>Sign in as user</strong> action on the admin user list switches the
+      administrator's browser session to that account, for reproducing exactly what a user
+      sees. The switch is written to the audit log; impersonating another root
+      administrator requires a root administrator, and suspended accounts cannot be
+      impersonated. Signing out and back in returns to the administrator account.
+    </p>
+    <h3>Per-user server list</h3>
+    <p>
+      The admin user list can open any account's servers in place — name, status, node,
+      egg and limits — without leaving the page.
+    </p>
+    <h3>Node load history</h3>
+    <p>
+      The panel samples every node's aggregate load once a minute from the daemon's live
+      stats: total and running servers, summed CPU, memory and disk. The node page charts
+      the last 6 hours to 7 days, and samples older than a week are pruned automatically.
+    </p>
+
+    <h2 id="shortcuts">Keyboard shortcuts</h2>
+    <p>
+      Press <code>?</code> anywhere in the panel for the full list. Highlights:
+      <code>Ctrl K</code> opens the command palette, <code>/</code> focuses page search,
+      and <code>g</code> followed by <code>d</code>, <code>a</code>, <code>s</code> or
+      <code>u</code> jumps to the dashboard, account, admin servers or admin users.
+    </p>
+
+    <nav class="pager">
+      <a href="api.html"><span class="dir">Previous</span><span class="name">API reference</span></a>
+      <a class="next" href="releases.html"><span class="dir">Next</span><span class="name">Releases</span></a>
+    </nav>
+
+    <footer class="site-footer">
+      <span>© 2026 Blooming Contributors</span>
+      <span>MIT licensed</span>
+      <span class="spacer"></span>
+      <a href="installation.html">Installation</a>
+      <a href="api.html">API</a>
+      <a href="faq.html">FAQ</a>
+    </footer>
+  </div>
+</main>
+<script src="assets/app.js"></script>
+</body>
+</html>

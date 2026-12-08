@@ -41,6 +41,7 @@
     <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
     <a href="daemon.html" data-nav="daemon">Daemon</a>
     <a href="api.html" data-nav="api">API reference</a>
+    <a href="features.html" data-nav="features">Features</a>
     <a href="releases.html" data-nav="releases">Releases</a>
   </div>
   <div class="sidebar-group" data-group="resources">
@@ -50,7 +51,7 @@
     <a href="installation.html#backups">Backup &amp; restore</a>
     <a href="https://github.com/itriedcoding/Blooming/releases" rel="noopener">GitHub releases</a>
   </div>
-  <div class="sidebar-footer">Blooming v1.0.3<br>MIT licensed</div>
+  <div class="sidebar-footer">Blooming v1.1.0<br>MIT licensed</div>
 </aside>
 
 <main class="shell">
@@ -70,7 +71,52 @@
       marked as such and are never selected by the automatic updater.
     </p>
 
-    <h2 id="latest">Blooming 1.0.3</h2>
+    <h2 id="latest">Blooming 1.1.0</h2>
+    <p>
+      Released 8 December 2026. This release adds server organisation, self-service
+      accounts, fleet administration tooling and node load history. Existing endpoints
+      are unchanged; migration <code>0004_features2</code> only adds tables and nullable
+      columns, so a rollback to 1.0.3 keeps working against the same database. See the
+      <a href="features.html">features page</a> for the full guide.
+    </p>
+
+    <h3>Server organisation</h3>
+    <ul>
+      <li>Per-server tags (up to ten, edited under the <code>settings.rename</code> permission) shown on the dashboard and usable as a filter.</li>
+      <li>Per-account favorite servers, pinned to the top of the dashboard with a Favorites status filter.</li>
+      <li>Dashboard search across names, nodes, eggs and tags, with status and tag filters and name, status and age sorting.</li>
+      <li>Owner notes per server, plus an administrator-only note that is never exposed to the owner or subusers.</li>
+      <li>File search across the whole server volume from the file manager, and a console log download button.</li>
+      <li>Keyboard shortcut overlay (<code>?</code>), <code>/</code> page search focus and <code>g</code> navigation sequences.</li>
+    </ul>
+
+    <h3>Accounts and access</h3>
+    <ul>
+      <li>Public registration at <code>/register</code> honouring the allow-registration setting, rate-limited and paused during maintenance mode.</li>
+      <li>Administrator-managed invite codes with use limits and expiry, consumed atomically at registration.</li>
+      <li>Login announcement setting rendered on the sign-in and registration pages, served by the new public <code>GET /api/auth/site</code> endpoint.</li>
+      <li>API keys can carry an IP allowlist (up to twenty IPv4/IPv6 addresses) enforced on every key request.</li>
+      <li>Account data export as a single JSON download, and self-service account deletion with password confirmation and guard rails (no deletion while owning servers, for the last administrator, or for root administrators).</li>
+    </ul>
+
+    <h3>Administration</h3>
+    <ul>
+      <li>Suspend and unsuspend with an optional reason, shown to the owner on the dashboard and server page until the suspension is lifted.</li>
+      <li>Server-side bulk suspend, bulk unsuspend and bulk delete (up to 50 servers per call) with per-server results and a summary audit entry.</li>
+      <li>Administrator impersonation (<em>Sign in as user</em>) with audit logging and root-account protections.</li>
+      <li>Per-user server list in the admin user manager.</li>
+      <li>Node load history: per-minute aggregate samples of servers, CPU, memory and disk, charted on the node page over 6 hours to 7 days with automatic pruning.</li>
+      <li>Schedules can be run immediately with <strong>Run now</strong>, recorded in the server activity log.</li>
+    </ul>
+
+    <h3>Fixes</h3>
+    <ul>
+      <li>Five-field cron expressions entered in the schedule form now parse correctly — previously every schedule created from the UI failed with <em>invalid cron expression</em>.</li>
+      <li>API keys no longer stop working after their first request: the session cache stored keys without their token hash, so every cached lookup failed until the entry expired.</li>
+      <li>A failed install job now reliably flips the server to <em>failed</em> and appends to its install log; both paths previously matched the server by the wrong identifier, so an exhausted install could wedge at <em>installing</em> forever.</li>
+    </ul>
+
+    <h2>Blooming 1.0.3</h2>
     <p>
       Released 8 December 2026. This release adds managed databases, monitoring,
       automation, support tooling, administration and account security to the panel.
@@ -134,15 +180,16 @@
     <div class="callout">
       <div class="callout-title">Upgrading</div>
       <p>
-        <code>blooming-panel serve</code> applies migration <code>0003_features</code> on start; run
-        <code>blooming-panel migrate</code> to apply it before switching the service over. The
-        migration only adds tables and one nullable <code>users.plan_id</code> column, so a rollback
-        to 1.0.2 keeps working against the same database.
+        <code>blooming-panel serve</code> applies pending migrations on start
+        (<code>0004_features2</code> for 1.1.0); run <code>blooming-panel migrate</code> to apply
+        them before switching the service over. The migrations only add tables and nullable
+        columns, so a rollback to the previous release keeps working against the same database.
       </p>
     </div>
 
     <h2 id="history">Release history</h2>
     <ul>
+      <li><strong>1.1.0</strong> — server tags, favorites and notes, dashboard search and filters, file search, console log download, schedule run-now, public registration and invite codes, login announcements, API key IP allowlists, account export and deletion, suspension reasons, bulk lifecycle actions, impersonation, per-user server lists and node load history.</li>
       <li><strong>1.0.3</strong> — databases, monitoring, automation, support tickets, announcements, notifications, system administration, resource plans and TOTP two-factor authentication.</li>
       <li><strong>1.0.2</strong> — subuser management, server cloning, the command palette and theme presets.</li>
     </ul>

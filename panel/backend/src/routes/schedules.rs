@@ -31,6 +31,10 @@ pub fn routes() -> Router<AppState> {
             "/client/servers/{uuid}/schedules/{schedule}/tasks/{task}",
             delete(delete_task),
         )
+        .route(
+            "/client/servers/{uuid}/schedules/{schedule}/run",
+            post(run_now),
+        )
 }
 
 pub fn build_expression(
@@ -61,8 +65,12 @@ pub fn build_expression(
         month.trim(),
         weekday.trim()
     );
-    cron::Schedule::from_str(&expression)
-        .map(|_| expression)
+    // The cron crate expects a seconds field first, while the panel's
+    // user-facing expressions are the classic five fields. Parse and return
+    // the six-field form (second 0); callers re-parse the returned string.
+    let with_seconds = format!("0 {expression}");
+    cron::Schedule::from_str(&with_seconds)
+        .map(|_| with_seconds)
         .map_err(|err| format!("invalid cron expression: {err}"))
 }
 
@@ -527,4 +535,53 @@ struct ScheduleWithServer {
     id: Uuid,
     server_id: Uuid,
     name: String,
+}
+
+/// Run a schedule immediately, regardless of its cron expression or active
+/// flag. The same executor the scheduler loop uses runs the tasks; guard
+/// rails (suspended servers, install state, only-online) still apply.
+async fn run_now(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path((uuid, schedule_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    let access = require_server(&state, &auth.user, &uuid, Some("schedule.update")).await?;
+    let schedule_uuid = helpers::parse_uuid(&schedule_id, "schedule id")?;
+    let schedule = sqlx::query_as::<_, Schedule>(
+        "select id, server_id, name, cron_minute, cron_hour, cron_day, cron_month,
+                cron_weekday, active, only_online, next_run_at, last_run_at,
+                created_at, updated_at
+         from schedules where id = $1 and server_id = $2",
+    )
+    .bind(schedule_uuid)
+    .bind(access.server.id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| ApiError::not_found("schedule not found"))?;
+
+    sqlx::query("update schedules set last_run_at = now(), updated_at = now() where id = $1")
+        .bind(schedule.id)
+        .execute(&state.db)
+        .await?;
+
+    let schedule_name = schedule.name.clone();
+    let run_state = state.clone();
+    tokio::spawn(async move {
+        if let Err(err) = crate::scheduler::execute(&run_state, &schedule).await {
+            tracing::warn!(error = %err, "manual schedule run failed");
+        }
+    });
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::activity(
+        &state.db,
+        access.server.id,
+        Some(auth.user.id),
+        "schedule:run_now",
+        json!({ "schedule": schedule_uuid, "name": schedule_name }),
+        &ip,
+    )
+    .await;
+    Ok(Json(helpers::ok(json!({ "queued": true }))))
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarClock, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { cronLabel, formatRelative } from "@/lib/utils";
@@ -170,6 +170,15 @@ export default function SchedulesPage() {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
+  const runNow = useMutation({
+    mutationFn: (schedule: Schedule) => api.schedules.runNow(uuid, schedule.id),
+    onSuccess: (_result, schedule) => {
+      toast.success(`Schedule "${schedule.name}" queued to run now`);
+      invalidate();
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
   const list = schedules.data ?? [];
   const cronInvalid = [form.minute, form.hour, form.day, form.month, form.weekday].some(
     (field) => !field.trim(),
@@ -287,6 +296,17 @@ export default function SchedulesPage() {
                       onCheckedChange={() => toggle.mutate(schedule)}
                       aria-label={schedule.active ? "Pause schedule" : "Activate schedule"}
                     />
+                    {can("schedule.update") ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={runNow.isPending}
+                        onClick={() => runNow.mutate(schedule)}
+                        title="Run this schedule's tasks immediately"
+                      >
+                        <Play className="h-3.5 w-3.5" /> Run now
+                      </Button>
+                    ) : null}
                     {can("schedule.update") ? (
                       <Button
                         variant="ghost"

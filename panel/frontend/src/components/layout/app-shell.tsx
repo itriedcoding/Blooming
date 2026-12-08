@@ -10,6 +10,8 @@ import {
   Download,
   ExternalLink,
   Gauge,
+  Keyboard,
+  KeyRound,
   Layers,
   LayoutDashboard,
   LifeBuoy,
@@ -80,6 +82,7 @@ const adminNav = [
   { to: "/admin/database-hosts", label: "Database hosts", icon: Database, end: false },
   { to: "/admin/plans", label: "Plans", icon: Layers, end: false },
   { to: "/admin/users", label: "Users", icon: Users, end: false },
+  { to: "/admin/invites", label: "Invite codes", icon: KeyRound, end: false },
   { to: "/admin/support", label: "Support queue", icon: Ticket, end: false },
   { to: "/admin/announcements", label: "Announcements", icon: Megaphone, end: false },
   { to: "/admin/system", label: "System", icon: Cpu, end: false },
@@ -239,7 +242,7 @@ function UpdateCard() {
   );
 }
 
-function Sidebar({ onSearch }: { onSearch: () => void }) {
+function Sidebar({ onSearch, onShortcuts }: { onSearch: () => void; onShortcuts: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -319,6 +322,18 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
           Documentation
         </a>
 
+        <button
+          type="button"
+          onClick={onShortcuts}
+          className="flex w-full items-center gap-2.5 rounded px-2.5 py-[7px] text-left text-[12.5px] text-neutral-500 transition-colors hover:bg-neutral-900/50 hover:text-neutral-200"
+        >
+          <Keyboard className="h-3.5 w-3.5" />
+          Keyboard shortcuts
+          <kbd className="ml-auto rounded border border-neutral-800 px-1 py-0.5 font-mono text-[8.5px] text-neutral-700">
+            ?
+          </kbd>
+        </button>
+
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button className="flex w-full items-center gap-2.5 rounded border border-neutral-900 px-2 py-2 text-left transition-colors hover:border-neutral-800 hover:bg-neutral-900/40">
@@ -360,27 +375,138 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
   );
 }
 
+const shortcutGroups: { title: string; items: { keys: string; action: string }[] }[] = [
+  {
+    title: "Everywhere",
+    items: [
+      { keys: "Ctrl K", action: "Open the command palette" },
+      { keys: "?", action: "Show or hide this shortcut list" },
+      { keys: "/", action: "Focus the page search (on pages that have one)" },
+      { keys: "Esc", action: "Close dialogs and overlays" },
+    ],
+  },
+  {
+    title: "Go to",
+    items: [
+      { keys: "g then d", action: "Dashboard" },
+      { keys: "g then a", action: "Account" },
+      { keys: "g then s", action: "Admin servers (administrators)" },
+      { keys: "g then u", action: "Admin users (administrators)" },
+    ],
+  },
+];
+
+function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        aria-label="Close keyboard shortcuts"
+        className="absolute inset-0 bg-black/70"
+        onClick={onClose}
+      />
+      <div className="relative w-full max-w-md rounded-lg border border-neutral-800 bg-neutral-950 p-5 shadow-2xl">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-[14px] font-medium text-neutral-100">Keyboard shortcuts</h2>
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+        <div className="space-y-5">
+          {shortcutGroups.map((group) => (
+            <div key={group.title}>
+              <div className="mb-2 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-600">
+                {group.title}
+              </div>
+              <div className="space-y-1.5">
+                {group.items.map((item) => (
+                  <div key={item.keys} className="flex items-center justify-between gap-3">
+                    <span className="text-[12px] text-neutral-400">{item.action}</span>
+                    <kbd className="shrink-0 rounded border border-neutral-800 bg-neutral-900 px-1.5 py-0.5 font-mono text-[10px] text-neutral-300">
+                      {item.keys}
+                    </kbd>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AppShell() {
   const open = useUiStore((state) => state.sidebarOpen);
   const setOpen = useUiStore((state) => state.setSidebarOpen);
   const maintenance = useAuthStore((state) => state.panel.maintenance);
+  const permissions = useAuthStore((state) => state.permissions);
   const location = useLocation();
+  const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
     setOpen(false);
   }, [location.pathname, setOpen]);
 
   useEffect(() => {
+    let lastG = 0;
     const handler = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPaletteOpen((current) => !current);
+        return;
+      }
+      if (event.key === "Escape") {
+        setShortcutsOpen(false);
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        Boolean(target?.isContentEditable);
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+
+      if (event.key === "?") {
+        event.preventDefault();
+        setShortcutsOpen((current) => !current);
+        return;
+      }
+      if (event.key === "/") {
+        const search = document.querySelector<HTMLInputElement>("[data-global-search]");
+        if (search) {
+          event.preventDefault();
+          search.focus();
+          search.select();
+        }
+        return;
+      }
+      if (event.key.toLowerCase() === "g") {
+        lastG = Date.now();
+        return;
+      }
+      if (Date.now() - lastG < 900) {
+        const key = event.key.toLowerCase();
+        if (key === "d") {
+          lastG = 0;
+          navigate("/");
+        } else if (key === "a") {
+          lastG = 0;
+          navigate("/account");
+        } else if (key === "s" && permissions.admin) {
+          lastG = 0;
+          navigate("/admin/servers");
+        } else if (key === "u" && permissions.admin) {
+          lastG = 0;
+          navigate("/admin/users");
+        }
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [navigate, permissions.admin]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -390,7 +516,7 @@ export function AppShell() {
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <Sidebar onSearch={() => setPaletteOpen(true)} />
+        <Sidebar onSearch={() => setPaletteOpen(true)} onShortcuts={() => setShortcutsOpen(true)} />
       </aside>
 
       {open ? (
@@ -445,6 +571,7 @@ export function AppShell() {
         </main>
       </div>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      {shortcutsOpen ? <ShortcutsOverlay onClose={() => setShortcutsOpen(false)} /> : null}
     </div>
   );
 }

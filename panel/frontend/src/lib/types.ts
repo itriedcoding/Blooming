@@ -45,6 +45,7 @@ export interface ApiKey {
   key_type: string;
   identifier: string;
   permissions: unknown;
+  allowed_ips: string[];
   last_used_at: string | null;
   expires_at: string | null;
   created_at: string;

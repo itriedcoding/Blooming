@@ -253,6 +253,7 @@ export default function AdminNodeDetailPage() {
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
+          <NodeHistoryCard nodeId={id} memoryTotalMb={detail.memory_mb} />
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
@@ -546,6 +547,140 @@ export default function AdminNodeDetailPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function Sparkline({
+  values,
+  max,
+  stroke,
+}: {
+  values: number[];
+  max: number;
+  stroke: string;
+}) {
+  if (values.length < 2) {
+    return (
+      <div className="flex h-16 items-center justify-center px-3 text-center text-[10.5px] leading-relaxed text-neutral-600">
+        Not enough samples yet — history gains one point per minute while the node is reachable.
+      </div>
+    );
+  }
+  const width = 560;
+  const height = 64;
+  const step = width / (values.length - 1);
+  const ceiling = Math.max(max, 1);
+  const points = values
+    .map(
+      (value, index) =>
+        `${(index * step).toFixed(1)},${(height - 4 - (Math.min(value, ceiling) / ceiling) * (height - 8)).toFixed(1)}`,
+    )
+    .join(" ");
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-16 w-full" preserveAspectRatio="none">
+      <polyline points={points} fill="none" stroke={stroke} strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function NodeHistoryCard({ nodeId, memoryTotalMb }: { nodeId: string; memoryTotalMb: number }) {
+  const [hours, setHours] = useState(24);
+  const metrics = useQuery({
+    queryKey: ["node-metrics", nodeId, hours],
+    queryFn: async () => (await api.admin.nodeMetrics(nodeId, hours)).data,
+    refetchInterval: 60_000,
+  });
+
+  const samples = metrics.data?.samples ?? [];
+  const latest = samples[samples.length - 1];
+  const cpuPeak = Math.max(100, ...samples.map((sample) => sample.cpu_percent));
+  const memoryTotalBytes = Math.max(memoryTotalMb, 1) * 1024 * 1024;
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between">
+        <div>
+          <CardTitle>Load history</CardTitle>
+          <CardDescription>
+            Fleet load on this node, sampled by the panel every minute from the daemon&apos;s live
+            stats. Samples are kept for 7 days.
+          </CardDescription>
+        </div>
+        <div className="flex gap-1">
+          {[6, 24, 72, 168].map((option) => (
+            <Button
+              key={option}
+              size="sm"
+              variant={hours === option ? "secondary" : "ghost"}
+              className="h-7 px-2 text-[10.5px]"
+              onClick={() => setHours(option)}
+            >
+              {option >= 24 ? `${option / 24}d` : `${option}h`}
+            </Button>
+          ))}
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {metrics.isLoading ? (
+          <LoadingTable rows={2} columns={2} />
+        ) : metrics.isError ? (
+          <ErrorNotice message={message(metrics.error, "Unable to load node history")} />
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div>
+                <div className="tabular text-[15px] text-neutral-100">
+                  {latest ? `${latest.servers_running}/${latest.servers_total}` : "—"}
+                </div>
+                <div className="text-[9px] uppercase tracking-[0.08em] text-neutral-600">
+                  Running / total servers
+                </div>
+              </div>
+              <div>
+                <div className="tabular text-[15px] text-neutral-100">
+                  {latest ? `${latest.cpu_percent.toFixed(0)}%` : "—"}
+                </div>
+                <div className="text-[9px] uppercase tracking-[0.08em] text-neutral-600">
+                  Total CPU (all servers)
+                </div>
+              </div>
+              <div>
+                <div className="tabular text-[15px] text-neutral-100">
+                  {latest ? formatBytes(latest.memory_bytes) : "—"}
+                </div>
+                <div className="text-[9px] uppercase tracking-[0.08em] text-neutral-600">
+                  Memory in use
+                </div>
+              </div>
+            </div>
+            <div>
+              <div className="mb-1 text-[10px] uppercase tracking-[0.08em] text-neutral-600">
+                CPU load
+              </div>
+              <div className="rounded border border-neutral-900 bg-neutral-950/50">
+                <Sparkline
+                  values={samples.map((sample) => sample.cpu_percent)}
+                  max={cpuPeak}
+                  stroke="#38bdf8"
+                />
+              </div>
+            </div>
+            <div>
+              <div className="mb-1 text-[10px] uppercase tracking-[0.08em] text-neutral-600">
+                Memory used
+              </div>
+              <div className="rounded border border-neutral-900 bg-neutral-950/50">
+                <Sparkline
+                  values={samples.map((sample) => sample.memory_bytes)}
+                  max={memoryTotalBytes}
+                  stroke="#a78bfa"
+                />
+              </div>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

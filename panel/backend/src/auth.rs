@@ -122,7 +122,7 @@ fn bearer_token(parts: &Parts) -> Option<String> {
     }
 }
 
-async fn user_by_api_key(state: &AppState, token: &str) -> ApiResult<AuthedUser> {
+async fn user_by_api_key(state: &AppState, token: &str, ip: &str) -> ApiResult<AuthedUser> {
     let (identifier, secret) = token
         .split_once('.')
         .ok_or_else(|| ApiError::unauthorized("malformed API key"))?;
@@ -134,19 +134,28 @@ async fn user_by_api_key(state: &AppState, token: &str) -> ApiResult<AuthedUser>
         .cache
         .get(&format!("blooming:apikey:{identifier}"))
         .await;
-    let key = if let Some(json) = cached {
-        serde_json::from_str::<ApiKey>(&json).ok()
-    } else {
-        let key = sqlx::query_as::<_, ApiKey>(
+    // A cached entry that fails to deserialize (older format, or one written
+    // before token_hash was added back below) must fall back to the database,
+    // not fail authentication.
+    let mut key = cached
+        .as_deref()
+        .and_then(|json| serde_json::from_str::<ApiKey>(json).ok());
+    if key.is_none() {
+        let fetched = sqlx::query_as::<_, ApiKey>(
             "select id, user_id, name, key_type, identifier, token_hash, permissions,
-                    last_used_at, expires_at, created_at
+                    last_used_at, expires_at, created_at, allowed_ips
              from api_keys where identifier = $1",
         )
         .bind(identifier)
         .fetch_optional(&state.db)
         .await?;
-        if let Some(key) = &key {
-            if let Ok(json) = serde_json::to_string(key) {
+        if let Some(fetched) = &fetched {
+            // token_hash is skip_serializing, so add it back explicitly —
+            // without it the cached copy can never be deserialized and every
+            // request after the first would fail with "invalid API key".
+            let mut value = serde_json::to_value(fetched).unwrap_or_default();
+            value["token_hash"] = serde_json::Value::String(fetched.token_hash.clone());
+            if let Ok(json) = serde_json::to_string(&value) {
                 state
                     .cache
                     .set(
@@ -157,8 +166,8 @@ async fn user_by_api_key(state: &AppState, token: &str) -> ApiResult<AuthedUser>
                     .await;
             }
         }
-        key
-    };
+        key = fetched;
+    }
 
     let key = key.ok_or_else(|| ApiError::unauthorized("invalid API key"))?;
     if let Some(expires_at) = key.expires_at {
@@ -171,6 +180,11 @@ async fn user_by_api_key(state: &AppState, token: &str) -> ApiResult<AuthedUser>
         key.token_hash.as_bytes(),
     ) {
         return Err(ApiError::unauthorized("invalid API key"));
+    }
+    if !key.allowed_ips.is_empty() && !key.allowed_ips.iter().any(|allowed| allowed == ip) {
+        return Err(ApiError::forbidden(
+            "this API key is not allowed from your IP address",
+        ));
     }
 
     let user = sqlx::query_as::<_, User>(
@@ -244,7 +258,8 @@ impl FromRequestParts<AppState> for AuthedUser {
     ) -> Result<Self, Self::Rejection> {
         if let Some(token) = bearer_token(parts) {
             if token.contains('.') {
-                return user_by_api_key(state, &token).await;
+                let ip = crate::helpers::client_ip(&parts.headers, state.cfg.trust_proxy);
+                return user_by_api_key(state, &token, &ip).await;
             }
         }
 

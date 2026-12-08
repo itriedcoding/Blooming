@@ -5,6 +5,7 @@ import { Terminal } from "@xterm/xterm";
 import {
   ChevronDown,
   ChevronUp,
+  Download,
   Eraser,
   History as HistoryIcon,
   RefreshCw,
@@ -180,6 +181,25 @@ export default function ConsolePage() {
     };
   }, [enabled, generation, queryClient, server.uuid]);
 
+  const downloadLog = () => {
+    const terminal = terminalRef.current;
+    if (!terminal) return;
+    const buffer = terminal.buffer.active;
+    const lines: string[] = [];
+    for (let index = 0; index < buffer.length; index += 1) {
+      lines.push(buffer.getLine(index)?.translateToString(true) ?? "");
+    }
+    while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${server.name.replace(/[^a-z0-9-_]+/gi, "-")}-console.log`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    toast.success("Console log downloaded");
+  };
+
   const send = () => {
     const value = command.trim();
     if (!value) return;
@@ -285,6 +305,15 @@ export default function ConsolePage() {
             </span>
           </div>
           <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Download console log"
+              title="Download console log"
+              onClick={downloadLog}
+            >
+              <Download className="h-3.5 w-3.5" />
+            </Button>
             <Button
               variant="ghost"
               size="icon-sm"
