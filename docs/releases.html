@@ -70,6 +70,83 @@
       marked as such and are never selected by the automatic updater.
     </p>
 
+    <h2 id="latest">Blooming 1.0.3</h2>
+    <p>
+      Released 8 December 2026. This release adds managed databases, monitoring,
+      automation, support tooling, administration and account security to the panel.
+      Existing endpoints are unchanged; every version string, the health output and the
+      release artifacts report <code>1.0.3</code>.
+    </p>
+
+    <h3>Managed databases</h3>
+    <ul>
+      <li>Per-server databases with generated names, users and passwords, encrypted at rest.</li>
+      <li>Password rotation, deletion and remote-access configuration.</li>
+      <li>Administrator database hosts with capacity limits, node binding, maintenance mode and a TCP connection test.</li>
+      <li>Per-host database inventory showing the owning server and account.</li>
+      <li>New <code>database.read</code>, <code>database.create</code> and <code>database.delete</code> subuser permissions.</li>
+    </ul>
+
+    <h3>Monitoring and alerting</h3>
+    <ul>
+      <li>Resource history sampled every minute, with 1h, 6h, 24h and 7d ranges plus average and peak summaries.</li>
+      <li>Health checks for installation state, suspension, node maintenance and reachability, backup recency, disk headroom, allocation and recent activity, scored 0–100.</li>
+      <li>Per-metric alert rules for CPU, memory and disk with a 15-minute cooldown.</li>
+      <li>Triggered alert events with acknowledgement, and owner notifications from the sampler.</li>
+      <li>A paginated server activity view with event filtering.</li>
+    </ul>
+
+    <h3>Automation and delivery</h3>
+    <ul>
+      <li>Console command history with click-to-recall and clear.</li>
+      <li>Reusable command snippets shared across the server's operators.</li>
+      <li>Startup presets that capture the current environment and re-apply it with variable validation and node sync.</li>
+      <li>Backup retention by count and age, with a <em>Prune now</em> action that removes archives from the node.</li>
+      <li>Signed webhooks (HMAC over the payload) with event selection, test delivery and last-delivery status; power actions dispatch deliveries.</li>
+      <li>Subuser permission groups for databases, monitoring and automation.</li>
+    </ul>
+
+    <h3>Support and communication</h3>
+    <ul>
+      <li>Support tickets with categories, priorities, threaded replies, close and per-ticket assignment.</li>
+      <li>An administrator support queue with status, priority and search filters.</li>
+      <li>Announcements with level, schedule and per-user dismissal, shown as a panel banner.</li>
+      <li>A notification centre in the sidebar with unread counts, mark-read and mark-all.</li>
+      <li>Per-event notification preferences and a combined personal activity feed.</li>
+    </ul>
+
+    <h3>Account security</h3>
+    <ul>
+      <li>TOTP two-factor authentication (SHA-1, 6 digits, 30 second step) with an <code>otpauth://</code> URI and drift tolerance.</li>
+      <li>Eight single-use recovery codes, stored hashed and regenerable on demand.</li>
+      <li>Login second-factor challenge; password-only sign-in is rejected while 2FA is enabled.</li>
+      <li>Disabling 2FA requires the account password.</li>
+    </ul>
+
+    <h3>Administration</h3>
+    <ul>
+      <li>System status: measured database latency, cache state, job counts, fleet counts and a parallel node probe with reachability and latency.</li>
+      <li>Job queue viewer with status filtering, retry of failed jobs and purging of finished jobs.</li>
+      <li>Audit retention purge and forced session revocation for an account.</li>
+      <li>Resource plans that apply server, memory, disk and CPU limits to a user in one action.</li>
+    </ul>
+
+    <div class="callout">
+      <div class="callout-title">Upgrading</div>
+      <p>
+        <code>blooming-panel serve</code> applies migration <code>0003_features</code> on start; run
+        <code>blooming-panel migrate</code> to apply it before switching the service over. The
+        migration only adds tables and one nullable <code>users.plan_id</code> column, so a rollback
+        to 1.0.2 keeps working against the same database.
+      </p>
+    </div>
+
+    <h2 id="history">Release history</h2>
+    <ul>
+      <li><strong>1.0.3</strong> — databases, monitoring, automation, support tickets, announcements, notifications, system administration, resource plans and TOTP two-factor authentication.</li>
+      <li><strong>1.0.2</strong> — subuser management, server cloning, the command palette and theme presets.</li>
+    </ul>
+
     <h2 id="assets">Release assets</h2>
     <p>Every stable release contains:</p>
     <ul>
