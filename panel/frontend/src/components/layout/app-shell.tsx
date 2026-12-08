@@ -144,19 +144,23 @@ function UpdateCard() {
         ? "Updater not installed"
         : status.state === "failed"
           ? "Last update failed"
-          : busy
-            ? "Installing update…"
-            : available
-              ? `v${status.latest_version} available`
-              : "Up to date";
+          : status.state === "no_release"
+            ? "No release published"
+            : busy
+              ? "Installing update…"
+              : available
+                ? `v${status.latest_version} available`
+                : "Up to date";
   const tone =
     status?.state === "failed" || update.error
       ? "bg-red-400"
       : busy
         ? "bg-sky-400"
-        : available
-          ? "bg-amber-400"
-          : "bg-emerald-400";
+        : status?.state === "no_release"
+          ? "bg-neutral-500"
+          : available
+            ? "bg-amber-400"
+            : "bg-emerald-400";
 
   return (
     <div className="rounded border border-neutral-900 bg-neutral-950/40 px-2.5 py-2">

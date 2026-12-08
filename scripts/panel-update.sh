@@ -170,9 +170,30 @@ CURRENT="$(current_version)"
 MESSAGE="Checking the latest stable release."
 write_status checking
 
-release_json="$(curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 10 \
-  --max-time 30 -H 'Accept: application/vnd.github+json' "$RELEASE_API_URL")" \
-  || fail "GitHub release lookup failed"
+release_file="$(mktemp)"
+http_code="$(curl -sSL --retry 3 --retry-delay 2 --connect-timeout 10 \
+  --max-time 30 -H 'Accept: application/vnd.github+json' \
+  -o "$release_file" -w '%{http_code}' "$RELEASE_API_URL")" \
+  || { rm -f "$release_file"; fail "GitHub release lookup failed (could not reach GitHub)"; }
+release_json="$(cat "$release_file")"
+rm -f "$release_file"
+
+case "$http_code" in
+  200) ;;
+  404)
+    MESSAGE="No stable Blooming release has been published yet."
+    write_status no_release
+    log "$MESSAGE"
+    exit 0
+    ;;
+  403)
+    detail="$(jq -r '.message // empty' <<<"$release_json" 2>/dev/null || true)"
+    fail "GitHub release lookup was rate-limited${detail:+: $detail}"
+    ;;
+  *)
+    fail "GitHub release lookup failed (HTTP ${http_code})"
+    ;;
+esac
 
 LATEST="$(jq -r '.tag_name // empty' <<<"$release_json")"
 RELEASE_URL="$(jq -r '.html_url // empty' <<<"$release_json")"

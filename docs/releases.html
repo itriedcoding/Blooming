@@ -118,6 +118,10 @@ sudo bash scripts/install-daemon.sh
       <li>restores the previous build if the health check fails.</li>
     </ol>
     <p>
+      When no stable release has been published yet, the checker reports that state instead of
+      treating it as an update failure. Once a release exists, normal update checks resume.
+    </p>
+    <p>
       Panel status is written to <code>/var/lib/blooming/update-status.json</code>; daemon status
       is written to <code>/var/lib/blooming/daemon-update-status.json</code>. Panel backups stay in
       <code>/var/lib/blooming/update-backup</code>, and daemon backups in
