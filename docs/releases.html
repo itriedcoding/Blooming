@@ -195,8 +195,10 @@ sudo bash scripts/install-daemon.sh
       <li>restores the previous build if the health check fails.</li>
     </ol>
     <p>
-      When no stable release has been published yet, the checker reports that state instead of
-      treating it as an update failure. Once a release exists, normal update checks resume.
+      Release selection only considers stable versions that actually carry the service archive
+      and <code>SHA256SUMS.txt</code>. A release published without its assets is skipped, so a
+      bare tag can never advertise an update that fails at download. When no complete stable
+      release exists, the checker reports that state instead of treating it as a failure.
     </p>
     <p>
       Panel status is written to <code>/var/lib/blooming/update-status.json</code>; daemon status

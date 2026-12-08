@@ -18,6 +18,14 @@ LOCK_FILE="${BLOOMING_DAEMON_UPDATE_LOCK:-${STATE_DIR}/daemon-update.lock}"
 BACKUP_DIR="${STATE_DIR}/daemon-update-backup"
 REPO="${BLOOMING_RELEASE_REPO:-itriedcoding/Blooming}"
 RELEASE_API_URL="${BLOOMING_RELEASE_API:-https://api.github.com/repos/${REPO}/releases/latest}"
+# Releases are chosen from the list endpoint, not `/latest`, so a published
+# release without its archive and SHA256SUMS.txt is skipped instead of offered
+# as an update that cannot install. An explicit BLOOMING_RELEASE_API override
+# is queried as given and may return a single release object or a list.
+RELEASE_LIST_URL="${RELEASE_API_URL}"
+if [[ "$RELEASE_API_URL" == */latest ]]; then
+  RELEASE_LIST_URL="${RELEASE_API_URL%/latest}?per_page=30"
+fi
 RELEASE_DOWNLOAD_BASE="${BLOOMING_RELEASE_DOWNLOAD_BASE:-}"
 ASSET="blooming-daemon-x86_64-unknown-linux-gnu.tar.gz"
 HEALTH_URL="${BLOOMING_DAEMON_HEALTH_URL:-}"
@@ -149,7 +157,7 @@ write_status checking
 release_file="$(mktemp)"
 http_code="$(curl -sSL --retry 3 --retry-delay 2 --connect-timeout 10 \
   --max-time 30 -H 'Accept: application/vnd.github+json' \
-  -o "$release_file" -w '%{http_code}' "$RELEASE_API_URL")" \
+  -o "$release_file" -w '%{http_code}' "$RELEASE_LIST_URL")" \
   || { rm -f "$release_file"; fail "GitHub release lookup failed (could not reach GitHub)"; }
 release_json="$(cat "$release_file")"
 rm -f "$release_file"
@@ -170,6 +178,26 @@ case "$http_code" in
     fail "GitHub release lookup failed (HTTP ${http_code})"
     ;;
 esac
+
+# Keep only published, non-prerelease releases that carry both the daemon
+# archive and its checksum file, then take the newest of those.
+release_json="$(jq -c --arg asset "$ASSET" --arg sums 'SHA256SUMS.txt' '
+  (if type == "array" then . else [.] end)
+  | map(select((.draft // false) == false and (.prerelease // false) == false))
+  | map(select(
+      ([.assets[]?.name] | index($asset)) != null
+      and ([.assets[]?.name] | index($sums)) != null))
+  | sort_by(.published_at // .created_at // "")
+  | reverse
+  | .[0] // empty
+' <<<"$release_json")" || release_json=""
+
+if [[ -z "$release_json" ]]; then
+  MESSAGE="No stable Blooming daemon release with downloadable assets is available yet."
+  write_status no_release
+  log "$MESSAGE"
+  exit 0
+fi
 
 RELEASE_TAG="$(jq -r '.tag_name // empty' <<<"$release_json")"
 RELEASE_URL="$(jq -r '.html_url // empty' <<<"$release_json")"
