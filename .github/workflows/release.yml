@@ -101,6 +101,7 @@ jobs:
       - name: Package release assets
         run: |
           set -euo pipefail
+          trap 'code=$?; echo "::error title=Packaging failed::line ${LINENO}: ${BASH_COMMAND} (exit ${code})"; exit $code' ERR
           rm -rf dist
           mkdir -p dist/panel dist/daemon dist/docs
 
