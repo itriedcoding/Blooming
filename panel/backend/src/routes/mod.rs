@@ -1,14 +1,20 @@
 pub mod admin;
 pub mod admin_servers;
 pub mod auth;
+pub mod automation;
 pub mod backups;
 pub mod client;
 pub mod console;
+pub mod databases;
 pub mod eggs;
 pub mod files;
+pub mod insights;
 pub mod nodes;
 pub mod remote;
 pub mod schedules;
+pub mod security;
+pub mod support;
+pub mod system;
 pub mod update;
 
 use std::time::Duration;
@@ -41,6 +47,12 @@ pub fn router(state: AppState) -> Router {
         .merge(nodes::routes())
         .merge(eggs::routes())
         .merge(admin_servers::routes())
+        .merge(databases::routes())
+        .merge(insights::routes())
+        .merge(automation::routes())
+        .merge(support::routes())
+        .merge(system::routes())
+        .merge(security::routes())
         .merge(remote::routes())
         .merge(update::routes());
 

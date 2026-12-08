@@ -33,6 +33,8 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 
 argon2 = "0.5"
+hmac = "0.12"
+sha1 = "0.10"
 axum = { version = "0.8", features = ["ws", "macros"] }
 axum-extra = { version = "0.10", features = ["cookie"] }
 chacha20poly1305 = "0.10"

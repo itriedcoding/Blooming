@@ -20,6 +20,14 @@ const SchedulesPage = lazy(() => import("@/pages/server/schedules"));
 const NetworkPage = lazy(() => import("@/pages/server/network"));
 const SubusersPage = lazy(() => import("@/pages/server/subusers"));
 const ServerSettingsPage = lazy(() => import("@/pages/server/settings"));
+const DatabasesPage = lazy(() => import("@/pages/server/databases"));
+const InsightsPage = lazy(() => import("@/pages/server/insights"));
+const AutomationPage = lazy(() => import("@/pages/server/automation"));
+const WebhooksPage = lazy(() => import("@/pages/server/webhooks"));
+const ActivityPage = lazy(() => import("@/pages/server/activity"));
+
+const SupportPage = lazy(() => import("@/pages/support"));
+const AccountSecurityPage = lazy(() => import("@/pages/account-security"));
 
 const AdminOverviewPage = lazy(() => import("@/pages/admin/overview"));
 const AdminUsersPage = lazy(() => import("@/pages/admin/users"));
@@ -31,6 +39,11 @@ const AdminAuditPage = lazy(() => import("@/pages/admin/audit"));
 const AdminEggsPage = lazy(() => import("@/pages/admin/eggs"));
 const AdminEggImportPage = lazy(() => import("@/pages/admin/egg-import"));
 const AdminEggEditorPage = lazy(() => import("@/pages/admin/egg-editor"));
+const AdminSupportPage = lazy(() => import("@/pages/admin/support"));
+const AdminAnnouncementsPage = lazy(() => import("@/pages/admin/announcements"));
+const AdminDatabaseHostsPage = lazy(() => import("@/pages/admin/database-hosts"));
+const AdminSystemPage = lazy(() => import("@/pages/admin/system"));
+const AdminPlansPage = lazy(() => import("@/pages/admin/plans"));
 
 function LoginRoute() {
   const user = useAuthStore((state) => state.user);
@@ -62,6 +75,8 @@ export default function App() {
             <Route element={<AppShell />}>
               <Route index element={<DashboardPage />} />
               <Route path="account" element={<AccountPage />} />
+              <Route path="account/security" element={<AccountSecurityPage />} />
+              <Route path="support" element={<SupportPage />} />
 
               <Route path="servers/:uuid" element={<ServerLayout />}>
                 <Route index element={<Navigate to="console" replace />} />
@@ -72,6 +87,11 @@ export default function App() {
                 <Route path="schedules" element={<SchedulesPage />} />
                 <Route path="network" element={<NetworkPage />} />
                 <Route path="subusers" element={<SubusersPage />} />
+                <Route path="databases" element={<DatabasesPage />} />
+                <Route path="insights" element={<InsightsPage />} />
+                <Route path="automation" element={<AutomationPage />} />
+                <Route path="webhooks" element={<WebhooksPage />} />
+                <Route path="activity" element={<ActivityPage />} />
                 <Route path="settings" element={<ServerSettingsPage />} />
               </Route>
 
@@ -84,6 +104,11 @@ export default function App() {
                 <Route path="eggs/import" element={<AdminEggImportPage />} />
                 <Route path="eggs/:id" element={<AdminEggEditorPage />} />
                 <Route path="users" element={<AdminUsersPage />} />
+                <Route path="support" element={<AdminSupportPage />} />
+                <Route path="announcements" element={<AdminAnnouncementsPage />} />
+                <Route path="database-hosts" element={<AdminDatabaseHostsPage />} />
+                <Route path="plans" element={<AdminPlansPage />} />
+                <Route path="system" element={<AdminSystemPage />} />
                 <Route path="audit" element={<AdminAuditPage />} />
                 <Route path="settings" element={<AdminSettingsPage />} />
               </Route>

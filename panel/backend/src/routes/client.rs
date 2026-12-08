@@ -438,6 +438,17 @@ async fn power(
     )
     .await;
 
+    super::automation::dispatch(
+        &state,
+        access.server.id,
+        "power",
+        json!({
+            "server": { "uuid": access.server.uuid, "name": access.server.name },
+            "data": { "action": action, "status": optimistic }
+        }),
+    )
+    .await;
+
     Ok(Json(helpers::ok(json!({ "status": optimistic }))))
 }
 
@@ -466,6 +477,15 @@ async fn command(
         .await?
         .command(access.server.uuid, command)
         .await?;
+
+    let _ = sqlx::query(
+        "insert into server_command_history (server_id, user_id, command) values ($1, $2, $3)",
+    )
+    .bind(access.server.id)
+    .bind(auth.user.id)
+    .bind(command)
+    .execute(&state.db)
+    .await;
 
     let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
     helpers::activity(

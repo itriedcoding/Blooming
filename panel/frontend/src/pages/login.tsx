@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Boxes, Cpu, Lock, ShieldCheck, Terminal } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { securityApi } from "@/lib/features/security";
 import { ME_QUERY_KEY } from "@/lib/auth";
 import { useAuthStore } from "@/stores/auth";
 import { Logo } from "@/components/layout/app-shell";
@@ -21,13 +22,28 @@ const capabilities = [
 export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [totp, setTotp] = useState("");
+  const [challenge, setChallenge] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
   const setSession = useAuthStore((state) => state.setSession);
 
   const mutation = useMutation({
-    mutationFn: () => api.auth.login({ username, password }),
+    mutationFn: () =>
+      securityApi.login({
+        username,
+        password,
+        ...(totp.trim() ? { totp: totp.trim() } : {}),
+      }),
+    onError: (error) => {
+      if (
+        error instanceof ApiError &&
+        (error.code === "TwoFactorRequired" || error.code === "TwoFactorInvalid")
+      ) {
+        setChallenge(true);
+      }
+    },
     onSuccess: async () => {
       const me = await queryClient.fetchQuery({
         queryKey: ME_QUERY_KEY,
@@ -43,10 +59,15 @@ export default function LoginPage() {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!username || !password) return;
+    if (challenge && !totp.trim()) return;
     mutation.mutate();
   };
 
-  const error = mutation.error instanceof ApiError ? mutation.error.message : null;
+  const apiError = mutation.error instanceof ApiError ? mutation.error : null;
+  const error =
+    apiError && apiError.code !== "TwoFactorRequired" && apiError.code !== "TwoFactorInvalid"
+      ? apiError.message
+      : null;
 
   return (
     <div className="grid min-h-screen bg-background lg:grid-cols-[1.05fr_1fr]">
@@ -122,7 +143,11 @@ export default function LoginPage() {
                   autoComplete="username"
                   placeholder="you@example.com"
                   value={username}
-                  onChange={(event) => setUsername(event.target.value)}
+                  onChange={(event) => {
+                    setUsername(event.target.value);
+                    setChallenge(false);
+                    setTotp("");
+                  }}
                   required
                 />
               </div>
@@ -135,10 +160,35 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   placeholder="••••••••••••"
                   value={password}
-                  onChange={(event) => setPassword(event.target.value)}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setChallenge(false);
+                    setTotp("");
+                  }}
                   required
                 />
               </div>
+
+              {challenge ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="totp">Two factor code</Label>
+                  <Input
+                    id="totp"
+                    value={totp}
+                    onChange={(event) => setTotp(event.target.value)}
+                    placeholder="123456 or recovery code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    required
+                  />
+                  <p className="text-[10.5px] leading-relaxed text-neutral-500">
+                    {apiError?.code === "TwoFactorInvalid"
+                      ? "That code was not accepted. Codes rotate every 30 seconds."
+                      : "Enter the 6-digit code from your authenticator, or a recovery code."}
+                  </p>
+                </div>
+              ) : null}
 
               <Button type="submit" className="mt-1 w-full justify-between" disabled={mutation.isPending}>
                 <span>{mutation.isPending ? "Signing in…" : "Sign in"}</span>

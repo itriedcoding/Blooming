@@ -1,15 +1,25 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
-import { Eraser, RefreshCw, Send, TriangleAlert } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Eraser,
+  History as HistoryIcon,
+  RefreshCw,
+  Send,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import { toast } from "sonner";
-import { formatBytes, formatDuration, formatMegabytes, percent } from "@/lib/utils";
+import { automationApi } from "@/lib/features/automation";
+import { formatBytes, formatDuration, formatMegabytes, percent, formatRelative } from "@/lib/utils";
 import type { Utilization } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Meter } from "@/components/common";
+import { ConfirmDialog, Meter, Spinner } from "@/components/common";
 import { useServer } from "./layout";
 
 export default function ConsolePage() {
@@ -24,8 +34,25 @@ export default function ConsolePage() {
   const [generation, setGeneration] = useState(0);
   const [connected, setConnected] = useState(false);
   const [command, setCommand] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const enabled = server.install_status === "success" && !server.suspended && can("control.console");
+
+  const history = useQuery({
+    queryKey: ["command-history", server.uuid],
+    queryFn: async () => (await automationApi.history(server.uuid)).data,
+    enabled: enabled && can("snippet.read"),
+    refetchInterval: historyOpen ? 15_000 : false,
+  });
+
+  const clearHistory = useMutation({
+    mutationFn: () => automationApi.clearHistory(server.uuid),
+    onSuccess: (result) => {
+      toast.success(`Cleared ${result.data.removed} recorded command${result.data.removed === 1 ? "" : "s"}`);
+      void queryClient.invalidateQueries({ queryKey: ["command-history", server.uuid] });
+    },
+    onError: () => toast.error("Unable to clear the command history"),
+  });
 
   useEffect(() => {
     if (!enabled || !containerRef.current) return;
@@ -165,6 +192,7 @@ export default function ConsolePage() {
     historyRef.current = [value, ...historyRef.current].slice(0, 50);
     historyIndex.current = -1;
     setCommand("");
+    void queryClient.invalidateQueries({ queryKey: ["command-history", server.uuid] });
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -291,9 +319,83 @@ export default function ConsolePage() {
           <Send className="h-3.5 w-3.5" /> Send
         </Button>
       </div>
+      {can("snippet.read") ? (
+        <Card>
+          <button
+            type="button"
+            className="flex w-full items-center justify-between px-3 py-2 text-left"
+            onClick={() => setHistoryOpen((current) => !current)}
+            aria-expanded={historyOpen}
+          >
+            <span className="flex items-center gap-2 text-[11px] uppercase tracking-[0.1em] text-neutral-500">
+              <HistoryIcon className="h-3.5 w-3.5" />
+              Command history
+              <span className="normal-case tracking-normal text-neutral-700">
+                {(history.data ?? []).length} recorded · click to reuse
+              </span>
+            </span>
+            {historyOpen ? (
+              <ChevronUp className="h-3.5 w-3.5 text-neutral-600" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 text-neutral-600" />
+            )}
+          </button>
+          {historyOpen ? (
+            <div className="border-t border-neutral-900">
+              {history.isLoading ? (
+                <div className="flex items-center gap-2 px-3 py-3 text-[11px] text-neutral-500">
+                  <Spinner /> Loading history…
+                </div>
+              ) : (history.data ?? []).length === 0 ? (
+                <p className="px-3 py-3 text-[11px] text-neutral-600">
+                  Commands sent through this panel appear here so you can replay them later.
+                </p>
+              ) : (
+                <>
+                  <div className="max-h-56 divide-y divide-neutral-900 overflow-y-auto">
+                    {(history.data ?? []).map((entry) => (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left transition-colors hover:bg-neutral-900/50"
+                        onClick={() => setCommand(entry.command)}
+                        title="Use this command"
+                      >
+                        <code className="truncate font-mono text-[11px] text-neutral-300">
+                          {entry.command}
+                        </code>
+                        <span className="shrink-0 text-[10px] text-neutral-700">
+                          {entry.username ?? "system"} · {formatRelative(entry.created_at)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {can("snippet.update") ? (
+                    <div className="flex justify-end border-t border-neutral-900 px-3 py-2">
+                      <ConfirmDialog
+                        title="Clear command history"
+                        description="Remove every recorded command for this server? Snippets are kept."
+                        confirmLabel="Clear history"
+                        pending={clearHistory.isPending}
+                        onConfirm={() => clearHistory.mutate()}
+                        trigger={
+                          <Button variant="ghost" size="sm">
+                            <Trash2 className="h-3.5 w-3.5" /> Clear
+                          </Button>
+                        }
+                      />
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
+
       <p className="text-[10px] text-neutral-700">
-        Use ↑ and ↓ for command history. Output is streamed directly from the daemon; it is not stored
-        after the session closes.
+        Use ↑ and ↓ for the console buffer. Output is streamed directly from the daemon; it is not
+        stored after the session closes.
       </p>
     </div>
   );

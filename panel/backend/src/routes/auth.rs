@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use axum_extra::extract::cookie::CookieJar;
@@ -40,6 +41,9 @@ pub struct LoginRequest {
     #[serde(default)]
     pub user: Option<String>,
     pub password: String,
+    /// Second factor supplied when the account has TOTP enabled.
+    #[serde(default)]
+    pub totp: Option<String>,
 }
 
 fn dummy_hash() -> &'static str {
@@ -116,6 +120,41 @@ async fn login(
 
     if user.suspended {
         return Err(ApiError::forbidden("this account is suspended"));
+    }
+
+    if crate::routes::security::two_factor_enabled(&state.db, user.id).await? {
+        let code = request.totp.as_deref().map(str::trim).unwrap_or("").to_string();
+        if code.is_empty() {
+            return Err(ApiError::new(
+                StatusCode::UNAUTHORIZED,
+                "TwoFactorRequired",
+                "two factor code required",
+            ));
+        }
+        if !crate::routes::security::verify_login(
+            &state.db,
+            &state.encryptor,
+            user.id,
+            &code,
+        )
+        .await?
+        {
+            helpers::audit(
+                &state.db,
+                Some(&user),
+                "auth.two_factor_failed",
+                "user",
+                user.id,
+                json!({}),
+                &ip,
+            )
+            .await;
+            return Err(ApiError::new(
+                StatusCode::UNAUTHORIZED,
+                "TwoFactorInvalid",
+                "invalid two factor code",
+            ));
+        }
     }
 
     let (token, session) = create_session(
@@ -196,6 +235,9 @@ async fn me(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Json<s
                 "root_admin": auth.user.root_admin,
             },
             "servers": server_count,
+            "two_factor": crate::routes::security::two_factor_enabled(&state.db, auth.user.id)
+                .await
+                .unwrap_or(false),
             "panel": {
                 "name": panel_name,
                 "maintenance": maintenance,

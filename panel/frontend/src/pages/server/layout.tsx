@@ -5,7 +5,10 @@ import {
   Archive,
   ArrowLeft,
   CalendarClock,
+  Database,
   FolderOpen,
+  Gauge,
+  History,
   Network,
   Play,
   RotateCw,
@@ -13,8 +16,10 @@ import {
   SlidersHorizontal,
   Square,
   Terminal as TerminalIcon,
+  Timer,
   Users,
   TriangleAlert,
+  Webhook,
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -52,6 +57,11 @@ const tabs = [
   { to: "backups", label: "Backups", icon: Archive, permission: "backup.read" },
   { to: "schedules", label: "Schedules", icon: CalendarClock, permission: "schedule.read" },
   { to: "network", label: "Network", icon: Network, permission: "allocation.read" },
+  { to: "databases", label: "Databases", icon: Database, permission: "database.read" },
+  { to: "insights", label: "Insights", icon: Gauge, permission: "insight.read" },
+  { to: "automation", label: "Automation", icon: Timer, permission: "snippet.read" },
+  { to: "webhooks", label: "Webhooks", icon: Webhook, permission: "webhook.read" },
+  { to: "activity", label: "Activity", icon: History, permission: "activity.read" },
   { to: "subusers", label: "Subusers", icon: Users, permission: "user.read" },
   { to: "settings", label: "Settings", icon: Settings, permission: "settings.rename" },
 ];

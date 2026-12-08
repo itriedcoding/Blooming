@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, ShieldCheck, Trash2, Users as UsersIcon } from "lucide-react";
+import { LogOut, Pencil, Plus, ShieldCheck, Trash2, Users as UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
+import { systemApi } from "@/lib/features/system";
 import { formatDateTime, formatMegabytes, formatRelative } from "@/lib/utils";
 import type { User } from "@/lib/types";
 import { useAuthStore } from "@/stores/auth";
@@ -166,6 +167,17 @@ export default function AdminUsersPage() {
     onError: (error) => toast.error(error instanceof ApiError ? error.message : "Unable to update user"),
   });
 
+  const revokeSessions = useMutation({
+    mutationFn: (id: string) => systemApi.revokeSessions(id),
+    onSuccess: (result) => {
+      toast.success(
+        `Revoked ${result.data.revoked} ${result.data.revoked === 1 ? "session" : "sessions"}`,
+      );
+    },
+    onError: (error) =>
+      toast.error(error instanceof ApiError ? error.message : "Unable to revoke sessions"),
+  });
+
   const deleteUser = useMutation({
     mutationFn: (id: string) => api.admin.deleteUser(id),
     onSuccess: () => {
@@ -299,6 +311,25 @@ export default function AdminUsersPage() {
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
+                      {isRoot && user.id !== currentUser?.id ? (
+                        <ConfirmDialog
+                          title="Revoke sessions"
+                          description={`Sign ${user.username} out of every browser and device? API keys keep working.`}
+                          confirmLabel="Revoke sessions"
+                          destructive={false}
+                          pending={revokeSessions.isPending}
+                          onConfirm={() => revokeSessions.mutate(user.id)}
+                          trigger={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Revoke sessions for ${user.username}`}
+                            >
+                              <LogOut className="h-3.5 w-3.5" />
+                            </Button>
+                          }
+                        />
+                      ) : null}
                       {user.id === currentUser?.id ? (
                         <span className="px-1 text-[10px] text-neutral-700">You</span>
                       ) : (

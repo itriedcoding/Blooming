@@ -5,11 +5,16 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronsUpDown,
+  Cpu,
+  Database,
   Download,
   ExternalLink,
   Gauge,
+  Layers,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
+  Megaphone,
   Menu,
   Network,
   Package,
@@ -17,8 +22,10 @@ import {
   Search,
   Server,
   Settings,
+  ShieldCheck,
   RefreshCw,
   ShieldAlert,
+  Ticket,
   TriangleAlert,
   UserRound,
   Users,
@@ -29,6 +36,7 @@ import { api, ApiError } from "@/lib/api";
 import { cn, initials } from "@/lib/utils";
 import { useAuthStore, useUiStore } from "@/stores/auth";
 import { CommandPalette } from "@/components/layout/command-palette";
+import { AnnouncementBanner, NotificationBell } from "@/components/notification-bell";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -59,7 +67,9 @@ export function Logo({ compact = false }: { compact?: boolean }) {
 
 const primaryNav = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/support", label: "Support", icon: LifeBuoy, end: false },
   { to: "/account", label: "Account", icon: UserRound, end: false },
+  { to: "/account/security", label: "Security", icon: ShieldCheck, end: false },
 ];
 
 const adminNav = [
@@ -67,7 +77,12 @@ const adminNav = [
   { to: "/admin/servers", label: "Servers", icon: Server, end: false },
   { to: "/admin/nodes", label: "Nodes", icon: Network, end: false },
   { to: "/admin/eggs", label: "Egg library", icon: Package, end: false },
+  { to: "/admin/database-hosts", label: "Database hosts", icon: Database, end: false },
+  { to: "/admin/plans", label: "Plans", icon: Layers, end: false },
   { to: "/admin/users", label: "Users", icon: Users, end: false },
+  { to: "/admin/support", label: "Support queue", icon: Ticket, end: false },
+  { to: "/admin/announcements", label: "Announcements", icon: Megaphone, end: false },
+  { to: "/admin/system", label: "System", icon: Cpu, end: false },
   { to: "/admin/audit", label: "Audit log", icon: ScrollText, end: false },
   { to: "/admin/settings", label: "Settings", icon: Settings, end: false },
 ];
@@ -107,7 +122,7 @@ function UpdateCard() {
   const queryClient = useQueryClient();
   const permissions = useAuthStore((state) => state.permissions);
   const panel = useAuthStore((state) => state.panel);
-  const version = panel.version ?? "1.0.2";
+  const version = panel.version ?? "1.0.3";
 
   const update = useQuery({
     queryKey: ["admin-update"],
@@ -251,9 +266,12 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center justify-between border-b border-neutral-900 px-4">
         <Logo />
-        <span className="rounded border border-neutral-800 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.1em] text-neutral-600">
-          {panel.maintenance ? "Maint." : `v${panel.version ?? "1.0.2"}`}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <NotificationBell />
+          <span className="rounded border border-neutral-800 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.1em] text-neutral-600">
+            {panel.maintenance ? "Maint." : `v${panel.version ?? "1.0.3"}`}
+          </span>
+        </div>
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-2.5 py-4">
@@ -397,6 +415,7 @@ export function AppShell() {
             <Logo compact />
           </div>
           <div className="flex items-center gap-1">
+            <NotificationBell />
             <Button
               variant="ghost"
               size="icon-sm"
@@ -412,6 +431,7 @@ export function AppShell() {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <AnnouncementBanner />
           {maintenance ? (
             <div className="mb-6 flex items-start gap-2 rounded-md border border-amber-900/60 bg-amber-950/20 px-3 py-2.5 text-xs text-amber-300">
               <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />

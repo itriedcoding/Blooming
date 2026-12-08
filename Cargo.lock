@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "blooming-daemon"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "axum",
@@ -393,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "blooming-panel"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "argon2",
@@ -407,6 +407,7 @@ dependencies = [
  "dotenvy",
  "futures-util",
  "hex",
+ "hmac",
  "mime_guess",
  "parking_lot",
  "rand 0.8.8",
@@ -416,6 +417,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "sqlx",
  "subtle",

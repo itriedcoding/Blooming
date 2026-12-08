@@ -132,6 +132,7 @@ async fn serve(config: Arc<Config>) -> Result<()> {
     jobs::spawn(state.clone());
     scheduler::spawn(state.clone());
     nodes::spawn(state.clone());
+    routes::insights::spawn(state.clone());
 
     let app = routes::router(state.clone());
     let listener = tokio::net::TcpListener::bind(config.bind_addr)

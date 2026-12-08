@@ -32,7 +32,7 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-async function request<R>(path: string, options: RequestOptions = {}): Promise<R> {
+export async function request<R>(path: string, options: RequestOptions = {}): Promise<R> {
   const response = await fetch(`/api${path}`, {
     method: options.method ?? "GET",
     credentials: "include",

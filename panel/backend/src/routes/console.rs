@@ -59,10 +59,42 @@ async fn console(
     )
     .await;
 
+    let db = state.db.clone();
+    let server_id = access.server.id;
+    let user_id = auth.user.id;
     Ok(ws
         .max_message_size(4 * 1024 * 1024)
         .max_frame_size(1024 * 1024)
-        .on_upgrade(move |socket| proxy(socket, upstream)))
+        .on_upgrade(move |socket| proxy(socket, upstream, db, server_id, user_id)))
+}
+
+/// Records commands typed into the console so the automation history is not
+/// limited to REST callers. The frame is still forwarded unchanged.
+async fn record_command(db: &sqlx::PgPool, server_id: uuid::Uuid, user_id: uuid::Uuid, text: &str) {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return;
+    };
+    if value.get("event").and_then(|event| event.as_str()) != Some("command") {
+        return;
+    }
+    let Some(command) = value.get("data").and_then(|data| data.as_str()) else {
+        return;
+    };
+    let command = command.trim();
+    if command.is_empty() || command.len() > 2000 {
+        return;
+    }
+    if let Err(err) = sqlx::query(
+        "insert into server_command_history (server_id, user_id, command) values ($1, $2, $3)",
+    )
+    .bind(server_id)
+    .bind(user_id)
+    .bind(command)
+    .execute(db)
+    .await
+    {
+        tracing::warn!(error = %err, "unable to record console command");
+    }
 }
 
 async fn proxy(
@@ -70,6 +102,9 @@ async fn proxy(
     upstream: tokio_tungstenite::WebSocketStream<
         tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
     >,
+    db: sqlx::PgPool,
+    server_id: uuid::Uuid,
+    user_id: uuid::Uuid,
 ) {
     let (mut client_tx, mut client_rx) = client.split();
     let (mut node_tx, mut node_rx) = upstream.split();
@@ -79,6 +114,7 @@ async fn proxy(
             message = client_rx.next() => {
                 match message {
                     Some(Ok(Message::Text(text))) => {
+                        record_command(&db, server_id, user_id, &text).await;
                         if node_tx.send(NodeMessage::Text(text.to_string())).await.is_err() {
                             break;
                         }

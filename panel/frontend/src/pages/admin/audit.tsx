@@ -1,7 +1,12 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Download, ScrollText } from "lucide-react";
-import { api } from "@/lib/api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, Eraser, ScrollText } from "lucide-react";
+import { toast } from "sonner";
+import { api, ApiError } from "@/lib/api";
+import { systemApi } from "@/lib/features/system";
+import { useAuthStore } from "@/stores/auth";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { formatDateTime, formatRelative } from "@/lib/utils";
 import type { AuditEntry } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +16,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -23,6 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  ConfirmDialog,
   EmptyState,
   ErrorNotice,
   LoadingTable,
@@ -32,10 +39,30 @@ import {
 } from "@/components/common";
 
 export default function AdminAuditPage() {
+  const queryClient = useQueryClient();
+  const isRoot = useAuthStore((state) => state.user?.root_admin ?? false);
   const [page, setPage] = useState(1);
   const [event, setEvent] = useState("");
   const [actor, setActor] = useState("");
   const [selected, setSelected] = useState<AuditEntry | null>(null);
+  const [purgeOpen, setPurgeOpen] = useState(false);
+  const [retentionDays, setRetentionDays] = useState("90");
+
+  const purge = useMutation({
+    mutationFn: (days: number) => systemApi.purgeAudit(days),
+    onSuccess: (result) => {
+      toast.success(
+        `Removed ${result.data.removed} ${result.data.removed === 1 ? "entry" : "entries"}`,
+      );
+      setPurgeOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["admin-audit"] });
+    },
+    onError: (error) =>
+      toast.error(error instanceof ApiError ? error.message : "Unable to purge the audit log"),
+  });
+
+  const retention = Number(retentionDays);
+  const retentionValid = Number.isFinite(retention) && retention >= 7 && retention <= 3650;
 
   const audit = useQuery({
     queryKey: ["admin-audit", page, event, actor],
@@ -61,9 +88,16 @@ export default function AdminAuditPage() {
         title="Audit log"
         description="Immutable records of administrative and server events, with actor and source address."
         actions={
-          <Button variant="secondary" size="sm" onClick={exportCsv}>
-            <Download className="h-3.5 w-3.5" /> Export CSV
-          </Button>
+          <>
+            {isRoot ? (
+              <Button variant="ghost" size="sm" onClick={() => setPurgeOpen(true)}>
+                <Eraser className="h-3.5 w-3.5" /> Purge history
+              </Button>
+            ) : null}
+            <Button variant="secondary" size="sm" onClick={exportCsv}>
+              <Download className="h-3.5 w-3.5" /> Export CSV
+            </Button>
+          </>
         }
       />
 
@@ -152,6 +186,48 @@ export default function AdminAuditPage() {
 
         {meta ? <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPage={setPage} /> : null}
       </Card>
+
+      <Dialog open={purgeOpen} onOpenChange={setPurgeOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Purge audit history</DialogTitle>
+            <DialogDescription>
+              Permanently delete entries older than the retention window. The purge itself is
+              recorded as an audit event.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="retention-days">Keep the last</Label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="retention-days"
+                type="number"
+                min={7}
+                max={3650}
+                value={retentionDays}
+                onChange={(event) => setRetentionDays(event.target.value)}
+                className="h-8 w-24 text-xs"
+              />
+              <span className="text-[11px] text-neutral-500">days of history</span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setPurgeOpen(false)}>
+              Cancel
+            </Button>
+            <ConfirmDialog
+              title="Confirm purge"
+              description={`Delete every audit entry older than ${retentionValid ? retention : "?"} days. This cannot be undone.`}
+              confirmLabel="Purge entries"
+              pending={purge.isPending}
+              onConfirm={() => purge.mutate(retention)}
+              trigger={<Button disabled={!retentionValid}>
+                <Eraser className="h-3.5 w-3.5" /> Purge
+              </Button>}
+            />
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
