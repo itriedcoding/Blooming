@@ -42,7 +42,6 @@ jobs:
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
-          release_branch=false
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             raw="$INPUT_VERSION"
             prerelease="${INPUT_PRERELEASE:-false}"
@@ -50,7 +49,6 @@ jobs:
             # One-off branch trigger used when workflow_dispatch is unavailable.
             raw="${GITHUB_REF_NAME#release/}"
             prerelease="false"
-            release_branch=true
           else
             raw="$GITHUB_REF_NAME"
             prerelease="false"
@@ -59,12 +57,7 @@ jobs:
             echo "::error title=Invalid version::'${raw}' is not a semver tag (for example 1.0.0 or v1.0.0)."
             exit 1
           fi
-          if [[ "$release_branch" == true ]]; then
-            # Match the existing release tag created for this version.
-            tag="${raw#v}"
-          else
-            tag="v${raw#v}"
-          fi
+          tag="v${raw#v}"
           version="${tag#v}"
           {
             echo "tag=${tag}"
