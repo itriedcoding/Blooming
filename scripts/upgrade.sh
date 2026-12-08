@@ -9,6 +9,7 @@ VERSION="${BLOOMING_VERSION:-latest}"
 FROM_SOURCE=0
 STAMP="$(date -u +%Y%m%d%H%M%S)"
 RELEASE_BASE="${BLOOMING_RELEASE_BASE:-https://github.com/itriedcoding/Blooming/releases/latest/download}"
+RAW_BASE="${BLOOMING_REPO_RAW:-https://raw.githubusercontent.com/itriedcoding/Blooming/main}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 REPO_ROOT=""
 if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/../Cargo.toml" ]]; then
@@ -77,6 +78,87 @@ rollback() {
   fi
 }
 
+install_updater() {
+  local source_dir="${1:-}"
+  local unit
+  log "Installing the automatic panel updater"
+  command -v jq >/dev/null || apt-get install -y -qq jq >/dev/null
+  install -d -m 0755 /usr/local/lib/blooming
+
+  if [[ -n "$source_dir" && -f "$source_dir/panel-update" ]]; then
+    install -m 0755 "$source_dir/panel-update" /usr/local/lib/blooming/panel-update
+  elif [[ -n "$source_dir" && -f "$source_dir/scripts/panel-update.sh" ]]; then
+    install -m 0755 "$source_dir/scripts/panel-update.sh" /usr/local/lib/blooming/panel-update
+  else
+    curl -fsSL "${RAW_BASE}/scripts/panel-update.sh" -o /usr/local/lib/blooming/panel-update \
+      || die "could not download the panel updater"
+    chmod 0755 /usr/local/lib/blooming/panel-update
+  fi
+
+  for unit in service timer path; do
+    if [[ -n "$source_dir" && -f "$source_dir/blooming-panel-update.${unit}" ]]; then
+      install -m 0644 "$source_dir/blooming-panel-update.${unit}" \
+        "/etc/systemd/system/blooming-panel-update.${unit}"
+    elif [[ -n "$source_dir" && -f "$source_dir/deploy/systemd/blooming-panel-update.${unit}" ]]; then
+      install -m 0644 "$source_dir/deploy/systemd/blooming-panel-update.${unit}" \
+        "/etc/systemd/system/blooming-panel-update.${unit}"
+    else
+      curl -fsSL "${RAW_BASE}/deploy/systemd/blooming-panel-update.${unit}" \
+        -o "/etc/systemd/system/blooming-panel-update.${unit}" \
+        || die "could not download the panel updater ${unit}"
+    fi
+  done
+
+  systemctl daemon-reload
+  systemctl enable --now blooming-panel-update.timer >/dev/null
+  systemctl enable --now blooming-panel-update.path >/dev/null
+}
+
+install_daemon_updater() {
+  local source_dir="${1:-}"
+  local unit
+  log "Installing the automatic daemon updater"
+  command -v jq >/dev/null || apt-get install -y -qq jq >/dev/null
+  install -d -m 0755 /usr/local/lib/blooming
+
+  if [[ -n "$source_dir" && -f "$source_dir/daemon-update" ]]; then
+    install -m 0755 "$source_dir/daemon-update" /usr/local/lib/blooming/daemon-update
+  elif [[ -n "$source_dir" && -f "$source_dir/scripts/daemon-update.sh" ]]; then
+    install -m 0755 "$source_dir/scripts/daemon-update.sh" /usr/local/lib/blooming/daemon-update
+  else
+    curl -fsSL "${RAW_BASE}/scripts/daemon-update.sh" -o /usr/local/lib/blooming/daemon-update \
+      || die "could not download the daemon updater"
+    chmod 0755 /usr/local/lib/blooming/daemon-update
+  fi
+
+  for unit in service timer; do
+    if [[ -n "$source_dir" && -f "$source_dir/blooming-daemon-update.${unit}" ]]; then
+      install -m 0644 "$source_dir/blooming-daemon-update.${unit}" \
+        "/etc/systemd/system/blooming-daemon-update.${unit}"
+    elif [[ -n "$source_dir" && -f "$source_dir/deploy/systemd/blooming-daemon-update.${unit}" ]]; then
+      install -m 0644 "$source_dir/deploy/systemd/blooming-daemon-update.${unit}" \
+        "/etc/systemd/system/blooming-daemon-update.${unit}"
+    else
+      curl -fsSL "${RAW_BASE}/deploy/systemd/blooming-daemon-update.${unit}" \
+        -o "/etc/systemd/system/blooming-daemon-update.${unit}" \
+        || die "could not download the daemon updater ${unit}"
+    fi
+  done
+
+  systemctl daemon-reload
+  systemctl enable --now blooming-daemon-update.timer >/dev/null
+}
+
+verify_release_asset() {
+  local dir="$1" asset="$2"
+  curl -fsSL "${RELEASE_BASE}/SHA256SUMS.txt" -o "${dir}/SHA256SUMS.txt" \
+    || die "could not download SHA256SUMS.txt for ${asset}"
+  grep -qE "^[0-9a-f]{64}  (\./)?${asset}$" "${dir}/SHA256SUMS.txt" \
+    || die "SHA256SUMS.txt does not contain ${asset}"
+  ( cd "$dir" && grep -E "^[0-9a-f]{64}  (\./)?${asset}$" SHA256SUMS.txt | sha256sum -c - >/dev/null ) \
+    || die "checksum verification failed for ${asset}"
+}
+
 ensure_nodejs() {
   local node_major=0
   if command -v node >/dev/null 2>&1; then
@@ -97,7 +179,7 @@ ensure_nodejs() {
 
 upgrade_panel() {
   log "Upgrading the panel"
-  local tmp
+  local tmp asset="blooming-panel-x86_64-unknown-linux-gnu.tar.gz"
   tmp="$(mktemp -d)"
   if [[ "$FROM_SOURCE" -eq 1 ]]; then
     [[ -n "$REPO_ROOT" ]] || die "--from-source needs a checkout"
@@ -108,15 +190,18 @@ upgrade_panel() {
     install -m 0755 "$REPO_ROOT/target/release/blooming-panel" /usr/local/bin/blooming-panel.new
     rm -rf /opt/blooming/frontend.new && mkdir -p /opt/blooming/frontend.new
     cp -a "$REPO_ROOT/panel/frontend/dist/." /opt/blooming/frontend.new/
+    install_updater "$REPO_ROOT"
   else
-    curl -fsSL "${RELEASE_BASE}/blooming-panel-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/panel.tgz" \
+    curl -fsSL "${RELEASE_BASE}/${asset}" -o "$tmp/${asset}" \
       || die "could not download the panel release asset"
-    tar -xzf "$tmp/panel.tgz" -C "$tmp"
+    verify_release_asset "$tmp" "$asset"
+    tar -xzf "$tmp/${asset}" -C "$tmp"
     install -m 0755 "$tmp/blooming-panel" /usr/local/bin/blooming-panel.new
     if [[ -d "$tmp/frontend" ]]; then
       rm -rf /opt/blooming/frontend.new && mkdir -p /opt/blooming/frontend.new
       cp -a "$tmp/frontend/." /opt/blooming/frontend.new/
     fi
+    install_updater "$tmp"
   fi
   rm -rf "$tmp"
 
@@ -138,18 +223,21 @@ upgrade_panel() {
 
 upgrade_daemon() {
   log "Upgrading the daemon"
-  local tmp
+  local tmp asset="blooming-daemon-x86_64-unknown-linux-gnu.tar.gz"
   tmp="$(mktemp -d)"
   if [[ "$FROM_SOURCE" -eq 1 ]]; then
     [[ -n "$REPO_ROOT" ]] || die "--from-source needs a checkout"
     export PATH="/root/.cargo/bin:${PATH}"
     ( cd "$REPO_ROOT" && cargo build --release -p blooming-daemon )
     install -m 0755 "$REPO_ROOT/target/release/blooming-daemon" /usr/local/bin/blooming-daemon.new
+    install_daemon_updater "$REPO_ROOT"
   else
-    curl -fsSL "${RELEASE_BASE}/blooming-daemon-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/daemon.tgz" \
+    curl -fsSL "${RELEASE_BASE}/${asset}" -o "$tmp/${asset}" \
       || die "could not download the daemon release asset"
-    tar -xzf "$tmp/daemon.tgz" -C "$tmp"
+    verify_release_asset "$tmp" "$asset"
+    tar -xzf "$tmp/${asset}" -C "$tmp"
     install -m 0755 "$tmp/blooming-daemon" /usr/local/bin/blooming-daemon.new
+    install_daemon_updater "$tmp"
   fi
   rm -rf "$tmp"
 

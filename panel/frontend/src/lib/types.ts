@@ -54,7 +54,7 @@ export interface AuthMe {
   user: User;
   permissions: { admin: boolean; root_admin: boolean };
   servers: number;
-  panel: { name: string; maintenance: boolean };
+  panel: { name: string; maintenance: boolean; version?: string };
 }
 
 export interface LoginResult {
@@ -389,6 +389,29 @@ export interface AuditEntry {
   metadata: Record<string, unknown>;
   ip: string;
   created_at: string;
+}
+
+export interface UpdateStatus {
+  state: string;
+  running_version: string;
+  current_version: string;
+  latest_version: string | null;
+  available: boolean;
+  supported: boolean;
+  auto: boolean;
+  mode?: string;
+  message: string;
+  error?: string;
+  release_url?: string | null;
+  checked_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface BulkPowerResult {
+  action: string;
+  requested: number;
+  succeeded: { uuid: string; name: string; status: string }[];
+  failed: { uuid: string; name?: string; error: string }[];
 }
 
 export interface AdminStats {

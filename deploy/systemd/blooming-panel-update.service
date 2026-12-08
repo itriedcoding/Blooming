@@ -1,0 +1,14 @@
+[Unit]
+Description=Update Blooming Panel from the latest stable release
+Documentation=https://github.com/itriedcoding/Blooming
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/blooming/panel-update
+EnvironmentFile=-/etc/blooming/panel.env
+Nice=10
+IOSchedulingClass=best-effort
+TimeoutStartSec=600
+UMask=0077

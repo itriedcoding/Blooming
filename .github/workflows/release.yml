@@ -93,9 +93,16 @@ jobs:
 
           install -m 0755 target/release/blooming-panel dist/panel/
           cp -a panel/frontend/dist dist/panel/frontend
+          install -m 0755 scripts/panel-update.sh dist/panel/panel-update
+          install -m 0644 deploy/systemd/blooming-panel-update.service \
+            deploy/systemd/blooming-panel-update.timer \
+            deploy/systemd/blooming-panel-update.path dist/panel/
           tar -czf "dist/blooming-panel-${TARGET}.tar.gz" -C dist/panel .
 
           install -m 0755 target/release/blooming-daemon dist/daemon/
+          install -m 0755 scripts/daemon-update.sh dist/daemon/daemon-update
+          install -m 0644 deploy/systemd/blooming-daemon-update.service \
+            deploy/systemd/blooming-daemon-update.timer dist/daemon/
           tar -czf "dist/blooming-daemon-${TARGET}.tar.gz" -C dist/daemon .
 
           cp -a docs/. dist/docs/
@@ -103,7 +110,11 @@ jobs:
 
           ( cd dist && sha256sum ./*.tar.gz > SHA256SUMS.txt )
           tar -tzf "dist/blooming-panel-${TARGET}.tar.gz" | grep -qx "./blooming-panel"
+          tar -tzf "dist/blooming-panel-${TARGET}.tar.gz" | grep -qx "./panel-update"
           tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -qx "./blooming-daemon"
+          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -qx "./daemon-update"
+          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -qx "./blooming-daemon-update.service"
+          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -qx "./blooming-daemon-update.timer"
           cat dist/SHA256SUMS.txt
 
       - name: Upload workflow artifact

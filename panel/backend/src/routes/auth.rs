@@ -199,6 +199,7 @@ async fn me(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Json<s
             "panel": {
                 "name": panel_name,
                 "maintenance": maintenance,
+                "version": env!("CARGO_PKG_VERSION"),
             }
         }
     })))

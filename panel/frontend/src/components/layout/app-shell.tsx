@@ -1,9 +1,12 @@
 import { useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
+  CheckCircle2,
   ChevronsUpDown,
+  Download,
+  ExternalLink,
   Gauge,
   LayoutDashboard,
   LogOut,
@@ -13,13 +16,15 @@ import {
   ScrollText,
   Server,
   Settings,
+  RefreshCw,
   ShieldAlert,
+  TriangleAlert,
   UserRound,
   Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { cn, initials } from "@/lib/utils";
 import { useAuthStore, useUiStore } from "@/stores/auth";
 import { Button } from "@/components/ui/button";
@@ -96,6 +101,123 @@ function NavItem({
   );
 }
 
+function UpdateCard() {
+  const queryClient = useQueryClient();
+  const permissions = useAuthStore((state) => state.permissions);
+  const panel = useAuthStore((state) => state.panel);
+  const version = panel.version ?? "1.0.0";
+
+  const update = useQuery({
+    queryKey: ["admin-update"],
+    queryFn: async () => (await api.admin.updateStatus()).data,
+    enabled: permissions.admin,
+    refetchInterval: (query) => {
+      const state = query.state.data?.state;
+      return state === "checking" || state === "downloading" || state === "installing"
+        ? 4000
+        : 60000;
+    },
+  });
+
+  const request = useMutation({
+    mutationFn: (action: "check" | "install") => api.admin.requestUpdate(action),
+    onSuccess: (result) => {
+      toast.success(result.data.message);
+      void update.refetch();
+      void queryClient.invalidateQueries({ queryKey: ["admin-audit"] });
+    },
+    onError: (error) =>
+      toast.error(error instanceof ApiError ? error.message : "Unable to queue the update"),
+  });
+
+  if (!permissions.admin) return null;
+
+  const status = update.data;
+  const busy =
+    status?.state === "checking" || status?.state === "downloading" || status?.state === "installing";
+  const available = Boolean(status?.available);
+  const label = update.isLoading
+    ? "Checking update status…"
+    : update.error || !status
+      ? "Update status unavailable"
+      : !status.supported
+        ? "Updater not installed"
+        : status.state === "failed"
+          ? "Last update failed"
+          : busy
+            ? "Installing update…"
+            : available
+              ? `v${status.latest_version} available`
+              : "Up to date";
+  const tone =
+    status?.state === "failed" || update.error
+      ? "bg-red-400"
+      : busy
+        ? "bg-sky-400"
+        : available
+          ? "bg-amber-400"
+          : "bg-emerald-400";
+
+  return (
+    <div className="rounded border border-neutral-900 bg-neutral-950/40 px-2.5 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", tone)} />
+          <span className="truncate text-[11px] text-neutral-300">Panel updates</span>
+        </div>
+        <span className="shrink-0 font-mono text-[9.5px] text-neutral-600">v{version}</span>
+      </div>
+      <div className="mt-1 truncate text-[10px] text-neutral-600" title={status?.message ?? label}>
+        {label}
+      </div>
+      <div className="mt-2 flex items-center gap-1.5">
+        <Button
+          variant="secondary"
+          size="sm"
+          className="h-6 px-2 text-[10px]"
+          disabled={busy || request.isPending || !permissions.root_admin || !status?.supported}
+          title={permissions.root_admin ? "Check for a new release" : "Root administrator required"}
+          onClick={() => request.mutate("check")}
+        >
+          <RefreshCw className={cn("h-3 w-3", busy && "animate-spin")} />
+          Check
+        </Button>
+        {available ? (
+          <Button
+            size="sm"
+            className="h-6 px-2 text-[10px]"
+            disabled={!permissions.root_admin || busy || request.isPending}
+            title={permissions.root_admin ? "Install the latest release" : "Root administrator required"}
+            onClick={() => request.mutate("install")}
+          >
+            <Download className="h-3 w-3" />
+            Install
+          </Button>
+        ) : null}
+      </div>
+      <a
+        href={status?.release_url ?? "https://github.com/itriedcoding/Blooming/releases"}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-1.5 inline-flex items-center gap-1 text-[9.5px] text-neutral-600 transition-colors hover:text-neutral-300"
+      >
+        <ExternalLink className="h-2.5 w-2.5" />
+        Release notes
+      </a>
+      {status?.state === "failed" && status.error ? (
+        <div className="mt-1.5 flex items-start gap-1 text-[9.5px] leading-relaxed text-red-400">
+          <TriangleAlert className="mt-0.5 h-2.5 w-2.5 shrink-0" />
+          <span className="line-clamp-2">{status.error}</span>
+        </div>
+      ) : status?.state === "success" ? (
+        <div className="mt-1.5 flex items-center gap-1 text-[9.5px] text-emerald-400">
+          <CheckCircle2 className="h-2.5 w-2.5" /> Restarted on the new release
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function Sidebar() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -124,7 +246,7 @@ function Sidebar() {
       <div className="flex h-14 items-center justify-between border-b border-neutral-900 px-4">
         <Logo />
         <span className="rounded border border-neutral-800 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.1em] text-neutral-600">
-          {panel.maintenance ? "Maint." : "v1.0"}
+          {panel.maintenance ? "Maint." : `v${panel.version ?? "1.0.0"}`}
         </span>
       </div>
 
@@ -150,6 +272,8 @@ function Sidebar() {
       </nav>
 
       <div className="space-y-2 border-t border-neutral-900 p-2.5">
+        <UpdateCard />
+
         <a
           href="/docs/"
           target="_blank"

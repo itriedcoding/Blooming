@@ -54,7 +54,9 @@ Blooming implements the same architecture independently. It is not affiliated wi
 - Nodes with encrypted daemon tokens, token rotation, TLS fingerprint pinning, maintenance mode and health status.
 - Allocation management including bulk port ranges.
 - Panel settings, maintenance mode, registration and default limits.
-- Audit log for administrative mutations; per-server activity feed for power, files, backups and console access.
+- Audit log for administrative mutations and CSV export; per-server activity feed for power, files, backups and console access.
+- Bulk start, stop, restart and kill actions for selected servers, with per-server results.
+- Automatic panel and node-daemon updates from checksummed stable releases, with a sidebar status card and on-demand panel controls for root administrators, plus rollback when either service fails its health check.
 
 ## Screenshots
 
@@ -194,6 +196,31 @@ Publish the panel and daemon binaries from **Actions → Release → Run workflo
 
 The installers read `/releases/latest/download`; pre-releases are not returned by that URL, so test them with `BLOOMING_RELEASE_BASE=https://github.com/itriedcoding/Blooming/releases/download/vX.Y.Z`.
 
+## Automatic updates
+
+Each host gets the updater for the service it runs:
+
+- **Panel hosts:** `blooming-panel-update.timer` and `blooming-panel-update.path`. The updater checks every six hours or when a root administrator uses **Check** / **Install** in the sidebar. It verifies `SHA256SUMS.txt`, swaps the binary and compiled frontend, restarts `blooming-panel`, and waits for `/api/health`. The previous build stays in `/var/lib/blooming/update-backup` and is restored if the new panel is unhealthy.
+- **Node hosts (the Wings-equivalent daemon):** `blooming-daemon-update.timer`. It performs the same stable-release and checksum checks, swaps `blooming-daemon`, restarts the unit, waits for the local TLS `/health` endpoint, and restores the previous binary from `/var/lib/blooming/daemon-update-backup` on failure. Docker containers keep running while the daemon restarts.
+
+Both updaters fail closed when the checksum is missing or wrong, and neither follows a pre-release from `/releases/latest`.
+
+```bash
+# panel host: read-only check, then install immediately
+sudo /usr/local/lib/blooming/panel-update --check
+sudo /usr/local/lib/blooming/panel-update
+cat /var/lib/blooming/update-status.json
+journalctl -u blooming-panel-update -n 50 --no-pager
+
+# node host: read-only check, then install immediately
+sudo /usr/local/lib/blooming/daemon-update --check
+sudo /usr/local/lib/blooming/daemon-update
+cat /var/lib/blooming/daemon-update-status.json
+journalctl -u blooming-daemon-update -n 50 --no-pager
+```
+
+To opt out, disable the units for that host: `blooming-panel-update.timer` and `blooming-panel-update.path` on the panel, or `blooming-daemon-update.timer` on a node. Re-run the matching installer or `upgrade.sh` to restore them.
+
 ## Configuration
 
 ### Panel environment
@@ -249,7 +276,7 @@ Export overlays the editable typed fields on the preserved raw document, so fiel
 
 - **Passwords:** Argon2id hashes, verified in constant time.
 - **Sessions:** opaque server-side tokens in an `HttpOnly`, `SameSite=Strict`, `Secure` cookie when `APP_URL` is HTTPS. Sessions can be listed and revoked.
-- **CSRF:** non-GET browser requests are rejected unless `Origin` matches `APP_URL`. API keys use `identifier.secret` bearer credentials and never rely on cookies.
+- **CSRF:** non-GET browser requests are rejected unless `Origin` matches `APP_URL` or the request's own trusted host. API keys use `identifier.secret` bearer credentials and never rely on cookies.
 - **Node auth:** daemon tokens are hashed for lookup and encrypted with ChaCha20-Poly1305 for outbound calls; TLS fingerprints can be pinned per node.
 - **Authorization:** every server route resolves ownership, subuser permissions or administrator status before touching data. Administrative mutations write audit records.
 - **Containers:** each server gets its own volume, cgroup limits, no-new-privileges and a minimal capability set; the daemon refuses paths that escape the server directory and blocks zip-slip extraction.
@@ -302,6 +329,8 @@ Current verification status:
 | Panel logs | `journalctl -u blooming-panel -f` |
 | Daemon logs | `journalctl -u blooming-daemon -f` |
 | Upgrade | `sudo bash scripts/upgrade.sh --panel` / `--daemon` |
+| Check panel updates | `sudo /usr/local/lib/blooming/panel-update --check` |
+| Check daemon updates | `sudo /usr/local/lib/blooming/daemon-update --check` |
 | Back up panel + config | `sudo bash scripts/backup.sh --dest /mnt/backups` |
 | Restore | `sudo bash scripts/restore.sh <backup-dir>` |
 | Rotate a node token | **Admin → Nodes → Configuration → Rotate token**, reinstall the daemon |
@@ -329,6 +358,7 @@ The site is live at **https://itriedcoding.github.io/Blooming/**, deployed from 
 - [Egg compatibility](https://itriedcoding.github.io/Blooming/eggs.html)
 - [Daemon](https://itriedcoding.github.io/Blooming/daemon.html)
 - [API reference](https://itriedcoding.github.io/Blooming/api.html)
+- [Releases](https://itriedcoding.github.io/Blooming/releases.html)
 - [FAQ](https://itriedcoding.github.io/Blooming/faq.html)
 - Source architecture notes: [`docs/architecture.md`](docs/architecture.md)
 

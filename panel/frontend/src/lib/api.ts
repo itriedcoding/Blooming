@@ -271,6 +271,8 @@ export const api = {
     stats: () => request<{ data: T.AdminStats }>("/admin/stats"),
     audit: (params: { page?: number; per_page?: number; event?: string; actor?: string }) =>
       request<T.ApiList<T.AuditEntry>>(`/admin/audit${qs(params)}`),
+    auditExportUrl: (params: { event?: string; actor?: string } = {}) =>
+      `/api/admin/audit/export${qs(params)}`,
     users: (params: { page?: number; per_page?: number; search?: string } = {}) =>
       request<T.ApiList<T.User>>(`/admin/users${qs(params)}`),
     createUser: (body: unknown) => request<{ data: T.User }>("/admin/users", { method: "POST", body }),
@@ -349,6 +351,18 @@ export const api = {
       request<{ data: { install_status: string; log: string } }>(
         `/admin/servers/${uuid}/install-log`,
       ),
+    bulkPower: (action: "start" | "stop" | "restart" | "kill", uuids: string[]) =>
+      request<{ data: T.BulkPowerResult }>("/admin/servers/bulk/power", {
+        method: "POST",
+        body: { action, uuids },
+      }),
+
+    updateStatus: () => request<{ data: T.UpdateStatus }>("/admin/update"),
+    requestUpdate: (action: "check" | "install") =>
+      request<{ data: { queued: string; message: string } }>("/admin/update", {
+        method: "POST",
+        body: { action },
+      }),
 
     eggs: (params: { page?: number; per_page?: number; search?: string; category_id?: string } = {}) =>
       request<T.ApiList<T.EggSummary>>(`/admin/eggs${qs(params)}`),

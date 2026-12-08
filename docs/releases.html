@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Releases — Blooming</title>
+<meta name="description" content="Blooming release artifacts, versioning, checksums, automatic panel and daemon updates, and the release workflow.">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
+</head>
+<body data-page="releases">
+<header class="site-header">
+  <a class="brand" href="index.html"><span class="brand-mark">B</span>Blooming<span class="brand-sub">docs</span></a>
+  <div class="header-search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
+  </div>
+  <div class="header-links">
+    <a href="installation.html">Install</a>
+    <a href="api.html">API</a>
+    <a href="releases.html">Releases</a>
+    <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub</a>
+  </div>
+  <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+</header>
+
+<div class="sidebar-overlay"></div>
+<aside class="sidebar" aria-label="Documentation navigation">
+  <div class="sidebar-search"><input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation"></div>
+  <div class="sidebar-group" data-group="start">
+    <div class="sidebar-title">Getting started</div>
+    <a href="index.html" data-nav="index">Introduction</a>
+    <a href="installation.html" data-nav="installation">Installation</a>
+    <a href="faq.html" data-nav="faq">FAQ</a>
+  </div>
+  <div class="sidebar-group" data-group="platform">
+    <div class="sidebar-title">Platform</div>
+    <a href="architecture.html" data-nav="architecture">Architecture</a>
+    <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
+    <a href="daemon.html" data-nav="daemon">Daemon</a>
+    <a href="api.html" data-nav="api">API reference</a>
+    <a href="releases.html" data-nav="releases">Releases</a>
+  </div>
+  <div class="sidebar-group" data-group="resources">
+    <div class="sidebar-title">Resources</div>
+    <a href="architecture.html#performance">Performance budget</a>
+    <a href="installation.html#troubleshooting">Troubleshooting</a>
+    <a href="installation.html#backups">Backup &amp; restore</a>
+    <a href="https://github.com/itriedcoding/Blooming/releases" rel="noopener">GitHub releases</a>
+  </div>
+  <div class="sidebar-footer">Blooming v1.0.0<br>MIT licensed</div>
+</aside>
+
+<main class="shell">
+  <div class="content">
+    <div class="breadcrumbs"><a href="index.html">Docs</a><span class="sep">/</span><span>Platform</span><span class="sep">/</span><span>Releases</span></div>
+    <div class="eyebrow"><span class="dot"></span>Builds and updates</div>
+    <h1>Releases</h1>
+    <p class="lead">
+      Blooming panel and daemon binaries, checksums and release notes are published on GitHub.
+      The panel can also install stable releases automatically on your hosts.
+    </p>
+
+    <h2 id="versioning">Versioning</h2>
+    <p>
+      Panel and daemon versions follow semver and are exposed by <code>--version</code> and
+      <code>GET /api/health</code>. Releases are tagged <code>vX.Y.Z</code>; pre-releases are
+      marked as such and are never selected by the automatic updater.
+    </p>
+
+    <h2 id="assets">Release assets</h2>
+    <p>Every stable release contains:</p>
+    <ul>
+      <li><code>blooming-panel-x86_64-unknown-linux-gnu.tar.gz</code> — panel binary, compiled frontend, updater and systemd units.</li>
+      <li><code>blooming-daemon-x86_64-unknown-linux-gnu.tar.gz</code> — node daemon binary, daemon updater and systemd unit/timer.</li>
+      <li><code>blooming-docs.tar.gz</code> — this documentation site.</li>
+      <li><code>SHA256SUMS.txt</code> — checksums for every archive.</li>
+    </ul>
+
+    <div class="callout">
+      <div class="callout-title">No stable release yet?</div>
+      <p>
+        If the GitHub Releases page has no stable release, the installers build the panel and
+        frontend from source automatically. That is expected while the project is between releases.
+      </p>
+    </div>
+
+    <h2 id="install">Install a release</h2>
+    <p>
+      The panel installer prefers the latest stable archive and verifies its checksum. From a
+      checkout, <code>--from-source</code> builds locally instead.
+    </p>
+    <div class="code" data-lang="bash"><pre><code>sudo bash scripts/install-panel.sh
+sudo bash scripts/install-daemon.sh
+</code></pre></div>
+    <p>
+      Browse published builds on the
+      <a href="https://github.com/itriedcoding/Blooming/releases" rel="noopener">GitHub Releases page</a>.
+      The installer URL is <code>https://github.com/itriedcoding/Blooming/releases/latest/download</code>;
+      point <code>BLOOMING_RELEASE_BASE</code> at a versioned URL to test a pre-release.
+    </p>
+
+    <h2 id="updates">Automatic updates</h2>
+    <p>
+      The panel installer enables <code>blooming-panel-update.timer</code> and
+      <code>blooming-panel-update.path</code>. The daemon installer enables
+      <code>blooming-daemon-update.timer</code> on each node. Every six hours, and for the panel
+      also whenever a root administrator chooses <strong>Check</strong> or <strong>Install</strong>
+      in the sidebar, each host updates its own service:
+    </p>
+    <ol>
+      <li>reads the latest stable GitHub release;</li>
+      <li>downloads the service archive and verifies <code>SHA256SUMS.txt</code>;</li>
+      <li>swaps the panel binary/frontend or the daemon binary;</li>
+      <li>restarts the unit and waits for its health endpoint;</li>
+      <li>restores the previous build if the health check fails.</li>
+    </ol>
+    <p>
+      Panel status is written to <code>/var/lib/blooming/update-status.json</code>; daemon status
+      is written to <code>/var/lib/blooming/daemon-update-status.json</code>. Panel backups stay in
+      <code>/var/lib/blooming/update-backup</code>, and daemon backups in
+      <code>/var/lib/blooming/daemon-update-backup</code>. Disable the units for a host to opt out,
+      or re-run the matching installer / <code>upgrade.sh</code>.
+    </p>
+    <div class="code" data-lang="bash"><pre><code># panel host
+sudo /usr/local/lib/blooming/panel-update --check
+sudo /usr/local/lib/blooming/panel-update
+
+# node host
+sudo /usr/local/lib/blooming/daemon-update --check
+sudo /usr/local/lib/blooming/daemon-update</code></pre></div>
+
+    <h2 id="workflow">Publish a release</h2>
+    <p>
+      Maintainers publish from <strong>Actions → Release → Run workflow</strong>, or by pushing a
+      <code>v*</code> tag. The workflow builds the x86_64 Linux binaries, compiles the frontend,
+      packages both updaters and their units, generates <code>SHA256SUMS.txt</code> and creates the
+      GitHub release.
+    </p>
+    <p>
+      <a href="https://github.com/itriedcoding/Blooming/actions/workflows/release.yml" rel="noopener">Open the release workflow</a>
+      ·
+      <a href="https://github.com/itriedcoding/Blooming/releases" rel="noopener">View published releases</a>
+    </p>
+
+    <nav class="pager">
+      <a href="api.html"><span class="dir">Previous</span><span class="name">API reference</span></a>
+      <a class="next" href="installation.html"><span class="dir">Next</span><span class="name">Installation</span></a>
+    </nav>
+
+    <footer class="site-footer">
+      <span>© 2026 Blooming Contributors</span>
+      <span>MIT licensed</span>
+      <span class="spacer"></span>
+      <a href="index.html">Docs</a>
+      <a href="api.html">API</a>
+      <a href="releases.html">Releases</a>
+    </footer>
+  </div>
+</main>
+<script src="assets/app.js"></script>
+</body>
+</html>

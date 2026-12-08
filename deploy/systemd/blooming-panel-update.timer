@@ -1,0 +1,13 @@
+[Unit]
+Description=Check for Blooming Panel updates every six hours
+Documentation=https://github.com/itriedcoding/Blooming
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=6h
+Persistent=true
+RandomizedDelaySec=5min
+Unit=blooming-panel-update.service
+
+[Install]
+WantedBy=timers.target

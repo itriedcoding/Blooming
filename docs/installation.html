@@ -18,6 +18,7 @@
   <div class="header-links">
     <a href="installation.html">Install</a>
     <a href="api.html">API</a>
+    <a href="releases.html">Releases</a>
     <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub</a>
   </div>
   <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">
@@ -40,6 +41,7 @@
     <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
     <a href="daemon.html" data-nav="daemon">Daemon</a>
     <a href="api.html" data-nav="api">API reference</a>
+    <a href="releases.html" data-nav="releases">Releases</a>
   </div>
   <div class="sidebar-group" data-group="resources">
     <div class="sidebar-title">Resources</div>
@@ -261,6 +263,22 @@ sudo bash scripts/upgrade.sh --panel
 sudo bash scripts/upgrade.sh --daemon</code></pre></div>
     <p>The upgrade script replaces the binary, restarts the unit and waits for the health endpoint. Database migrations are applied by the panel on boot and are additive; take a backup first if the release notes call out a schema change.</p>
 
+    <h3>Automatic panel and daemon updates</h3>
+    <p>The panel installer enables a root-owned timer that checks the latest stable release every six hours and a path unit that responds to the <strong>Check</strong> and <strong>Install</strong> controls in the sidebar footer. It verifies <code>SHA256SUMS.txt</code>, replaces the panel binary and compiled frontend, restarts <code>blooming-panel</code>, and waits for <code>/api/health</code>. The previous build is kept in <code>/var/lib/blooming/update-backup</code> and restored automatically if the new panel does not become healthy.</p>
+    <p>The daemon installer enables <code>blooming-daemon-update.timer</code> on each node host. That updater performs the same release and checksum checks, replaces only <code>blooming-daemon</code>, restarts the daemon, and waits for its local TLS <code>/health</code> endpoint. The previous binary is kept in <code>/var/lib/blooming/daemon-update-backup</code>. Running containers are not removed when the daemon restarts.</p>
+    <div class="code" data-lang="bash"><pre><code># panel host
+sudo /usr/local/lib/blooming/panel-update --check
+sudo /usr/local/lib/blooming/panel-update
+cat /var/lib/blooming/update-status.json
+journalctl -u blooming-panel-update -n 50 --no-pager
+
+# node host
+sudo /usr/local/lib/blooming/daemon-update --check
+sudo /usr/local/lib/blooming/daemon-update
+cat /var/lib/blooming/daemon-update-status.json
+journalctl -u blooming-daemon-update -n 50 --no-pager</code></pre></div>
+    <p>Only root administrators can request a panel update from the UI. To opt out, disable the units for that host: <code>blooming-panel-update.timer</code> and <code>blooming-panel-update.path</code> on the panel, or <code>blooming-daemon-update.timer</code> on a node. Re-run the matching installer or <code>upgrade.sh</code> to restore them.</p>
+
     <h2 id="backups">Backups and restore</h2>
     <p>Two different things need backing up: the panel database and configuration, and node server volumes. <code>scripts/backup.sh</code> dumps the database and exports <code>/etc/blooming</code> and node backup archives into a timestamped directory.</p>
     <div class="code" data-lang="bash"><pre><code>sudo bash scripts/backup.sh --dest /mnt/backups
@@ -288,7 +306,7 @@ node --version</code></pre></div>
 docker compose version</code></pre></div>
 
     <h3>The installer builds from source</h3>
-    <p>Until a release asset exists, the panel installer compiles the panel and frontend instead of downloading a binary. That is expected: ensure the host has Rust, Node.js 20+ and 2 GB of RAM or swap. Maintainers can publish both binaries from <strong>Actions → Release → Run workflow</strong>; after that the installer uses the release archive.</p>
+    <p>Until a release asset exists, the panel installer compiles the panel and frontend instead of downloading a binary. That is expected: ensure the host has Rust, Node.js 20+ and 2 GB of RAM or swap. Maintainers can publish both binaries from <strong>Actions → Release → Run workflow</strong>; after that the installer uses the release archive. Automatic panel and daemon updates also require a published stable release; without one the updaters report that GitHub has no release to install.</p>
 
     <h3>A node shows offline</h3>
     <ul>

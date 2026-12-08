@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Blooming Panel updater when the panel requests it
+Documentation=https://github.com/itriedcoding/Blooming
+
+[Path]
+PathExists=/var/lib/blooming/update.request
+MakeDirectory=yes
+DirectoryMode=0750
+Unit=blooming-panel-update.service
+
+[Install]
+WantedBy=multi-user.target

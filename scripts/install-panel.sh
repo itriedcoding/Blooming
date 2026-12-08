@@ -165,20 +165,67 @@ build_from_source() {
   rm -rf "$FRONTEND_DIR"
   install -d -o blooming -g blooming -m 0755 "$FRONTEND_DIR"
   cp -a "$REPO_ROOT/panel/frontend/dist/." "$FRONTEND_DIR/"
+  install_updater "$REPO_ROOT"
+}
+
+install_updater() {
+  local source_dir="${1:-}"
+  local unit
+  log "Installing the automatic panel updater"
+  install -d -m 0755 /usr/local/lib/blooming
+
+  if [[ -n "$source_dir" && -f "$source_dir/panel-update" ]]; then
+    install -m 0755 "$source_dir/panel-update" /usr/local/lib/blooming/panel-update
+  elif [[ -n "$source_dir" && -f "$source_dir/scripts/panel-update.sh" ]]; then
+    install -m 0755 "$source_dir/scripts/panel-update.sh" /usr/local/lib/blooming/panel-update
+  else
+    curl -fsSL "${RAW_BASE}/scripts/panel-update.sh" -o /usr/local/lib/blooming/panel-update \
+      || die "could not download the panel updater"
+    chmod 0755 /usr/local/lib/blooming/panel-update
+  fi
+
+  for unit in service timer path; do
+    if [[ -n "$source_dir" && -f "$source_dir/blooming-panel-update.${unit}" ]]; then
+      install -m 0644 "$source_dir/blooming-panel-update.${unit}" \
+        "/etc/systemd/system/blooming-panel-update.${unit}"
+    elif [[ -n "$source_dir" && -f "$source_dir/deploy/systemd/blooming-panel-update.${unit}" ]]; then
+      install -m 0644 "$source_dir/deploy/systemd/blooming-panel-update.${unit}" \
+        "/etc/systemd/system/blooming-panel-update.${unit}"
+    else
+      curl -fsSL "${RAW_BASE}/deploy/systemd/blooming-panel-update.${unit}" \
+        -o "/etc/systemd/system/blooming-panel-update.${unit}" \
+        || die "could not download the panel updater ${unit}"
+    fi
+  done
+
+  systemctl daemon-reload
+  systemctl enable --now blooming-panel-update.timer >/dev/null
+  systemctl enable --now blooming-panel-update.path >/dev/null
+}
+
+verify_release_asset() {
+  local dir="$1" asset="$2"
+  curl -fsSL "${RELEASE_BASE}/SHA256SUMS.txt" -o "${dir}/SHA256SUMS.txt" \
+    || die "could not download SHA256SUMS.txt for ${asset}"
+  grep -qE "^[0-9a-f]{64}  (\./)?${asset}$" "${dir}/SHA256SUMS.txt" \
+    || die "SHA256SUMS.txt does not contain ${asset}"
+  ( cd "$dir" && grep -E "^[0-9a-f]{64}  (\./)?${asset}$" SHA256SUMS.txt | sha256sum -c - >/dev/null ) \
+    || die "checksum verification failed for ${asset}"
 }
 
 install_from_release() {
-  local tmp
+  local tmp asset="blooming-panel-x86_64-unknown-linux-gnu.tar.gz"
   tmp="$(mktemp -d)"
   log "Downloading release binary"
-  if ! curl -fsSL "${RELEASE_BASE}/blooming-panel-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/panel.tgz"; then
+  if ! curl -fsSL "${RELEASE_BASE}/${asset}" -o "$tmp/${asset}"; then
     rm -rf "$tmp"
     warn "no release asset available at ${RELEASE_BASE}"
     FROM_SOURCE=1
     build_from_source
     return
   fi
-  tar -xzf "$tmp/panel.tgz" -C "$tmp"
+  verify_release_asset "$tmp" "$asset"
+  tar -xzf "$tmp/${asset}" -C "$tmp"
   install -m 0755 "$tmp/blooming-panel" /usr/local/bin/blooming-panel
   if [[ -d "$tmp/frontend" ]]; then
     rm -rf "$FRONTEND_DIR"
@@ -187,6 +234,7 @@ install_from_release() {
   else
     warn "release archive has no frontend directory; the panel will start without a UI"
   fi
+  install_updater "$tmp"
   rm -rf "$tmp"
 }
 

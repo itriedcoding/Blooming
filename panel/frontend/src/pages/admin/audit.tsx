@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ScrollText } from "lucide-react";
+import { Download, ScrollText } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatDateTime, formatRelative } from "@/lib/utils";
 import type { AuditEntry } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
@@ -44,12 +45,26 @@ export default function AdminAuditPage() {
   const list = audit.data?.data ?? [];
   const meta = audit.data?.meta;
 
+  const exportCsv = () => {
+    const link = document.createElement("a");
+    link.href = api.admin.auditExportUrl({ event, actor });
+    link.rel = "noreferrer";
+    document.body.append(link);
+    link.click();
+    link.remove();
+  };
+
   return (
     <div>
       <PageHeader
         eyebrow="Administration"
         title="Audit log"
         description="Immutable records of administrative and server events, with actor and source address."
+        actions={
+          <Button variant="secondary" size="sm" onClick={exportCsv}>
+            <Download className="h-3.5 w-3.5" /> Export CSV
+          </Button>
+        }
       />
 
       <Card>

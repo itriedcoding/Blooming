@@ -15,6 +15,10 @@ pub struct Config {
     pub app_key: [u8; 32],
     pub bind_addr: SocketAddr,
     pub frontend_dir: Option<PathBuf>,
+    /// Status written by the privileged panel updater.
+    pub update_status_path: PathBuf,
+    /// Drop a request here to wake the systemd updater path unit.
+    pub update_request_path: PathBuf,
     pub session_lifetime_hours: i64,
     pub trust_proxy: bool,
     pub bootstrap: Option<BootstrapAdmin>,
@@ -48,6 +52,17 @@ impl Config {
             .map(PathBuf::from)
             .filter(|path| path.is_dir());
 
+        let update_status_path = std::env::var("BLOOMING_UPDATE_STATUS_PATH")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/var/lib/blooming/update-status.json"));
+        let update_request_path = std::env::var("BLOOMING_UPDATE_REQUEST_PATH")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/var/lib/blooming/update.request"));
+
         let session_lifetime_hours = std::env::var("SESSION_LIFETIME_HOURS")
             .ok()
             .and_then(|value| value.parse().ok())
@@ -80,6 +95,8 @@ impl Config {
             app_key,
             bind_addr,
             frontend_dir,
+            update_status_path,
+            update_request_path,
             session_lifetime_hours,
             trust_proxy,
             bootstrap,

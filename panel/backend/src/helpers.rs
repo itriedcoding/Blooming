@@ -1,4 +1,5 @@
 use axum::http::{header, HeaderMap};
+use reqwest::Url;
 use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -65,26 +66,59 @@ pub fn user_agent(headers: &HeaderMap) -> String {
 /// Rejects cross-origin state changing requests. Browsers always send Origin
 /// for fetch/XHR; requests without an Origin (curl, API clients) are allowed
 /// because they cannot be forged by a website.
+///
+/// The public `APP_URL` is the primary allowlist entry, but deployments can be
+/// reached through a preview hostname or a direct bind address. The request's
+/// own Host (or a trusted X-Forwarded-Host) is therefore also same-origin:
+/// a foreign page cannot make the browser send our Host with its Origin.
 pub fn enforce_same_origin(cfg: &Config, headers: &HeaderMap) -> ApiResult<()> {
-    let Some(origin) = headers
-        .get(header::ORIGIN)
-        .and_then(|value| value.to_str().ok())
-        .filter(|value| !value.is_empty() && *value != "null")
-    else {
+    let Some(origin) = headers.get(header::ORIGIN) else {
         return Ok(());
     };
-    let origin_host = origin
-        .split("://")
-        .nth(1)
-        .unwrap_or(origin)
-        .split('/')
-        .next()
-        .unwrap_or_default();
-    if origin_host.eq_ignore_ascii_case(&cfg.app_host()) {
-        Ok(())
-    } else {
-        Err(ApiError::forbidden("cross-origin request rejected"))
+    let origin = origin
+        .to_str()
+        .ok()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| ApiError::forbidden("cross-origin request rejected"))?;
+    let origin_url =
+        Url::parse(origin).map_err(|_| ApiError::forbidden("cross-origin request rejected"))?;
+    if !matches!(origin_url.scheme(), "http" | "https") {
+        return Err(ApiError::forbidden("cross-origin request rejected"));
     }
+    let origin_host = origin_url
+        .host_str()
+        .ok_or_else(|| ApiError::forbidden("cross-origin request rejected"))?;
+    let origin_port = origin_url.port_or_known_default();
+
+    let mut candidates = vec![cfg.app_url.clone()];
+    if let Some(host) = request_host(cfg, headers) {
+        candidates.push(format!("{}://{host}", origin_url.scheme()));
+    }
+    for candidate in candidates {
+        let Ok(candidate) = Url::parse(&candidate) else {
+            continue;
+        };
+        if candidate
+            .host_str()
+            .map(|host| host.eq_ignore_ascii_case(origin_host))
+            .unwrap_or(false)
+            && candidate.port_or_known_default() == origin_port
+        {
+            return Ok(());
+        }
+    }
+    Err(ApiError::forbidden("cross-origin request rejected"))
+}
+
+fn request_host(cfg: &Config, headers: &HeaderMap) -> Option<String> {
+    let forwarded = cfg
+        .trust_proxy
+        .then(|| headers.get("x-forwarded-host"))
+        .flatten()
+        .filter(|value| !value.is_empty());
+    let value = forwarded.or_else(|| headers.get(header::HOST))?;
+    let host = value.to_str().ok()?.split(',').next()?.trim();
+    (!host.is_empty()).then(|| host.to_string())
 }
 
 pub fn validate_name(name: &str, field: &str, min: usize, max: usize) -> ApiResult<String> {
@@ -240,5 +274,80 @@ pub fn extract_data(value: Value) -> Value {
     match value {
         Value::Object(mut map) => map.remove("data").unwrap_or(Value::Object(map)),
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::enforce_same_origin;
+    use crate::config::Config;
+    use axum::http::{header, HeaderMap, HeaderValue};
+    use std::net::{Ipv4Addr, SocketAddr};
+    use std::path::PathBuf;
+
+    fn config() -> Config {
+        Config {
+            app_url: "https://panel.example.com".into(),
+            database_url: "postgres://localhost/blooming".into(),
+            redis_url: None,
+            app_key: [0; 32],
+            bind_addr: SocketAddr::from((Ipv4Addr::LOCALHOST, 3000)),
+            frontend_dir: None,
+            update_status_path: PathBuf::from("/tmp/status.json"),
+            update_request_path: PathBuf::from("/tmp/update.request"),
+            session_lifetime_hours: 720,
+            trust_proxy: true,
+            bootstrap: None,
+        }
+    }
+
+    fn headers(origin: &str, host: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::ORIGIN, HeaderValue::from_str(origin).unwrap());
+        headers.insert(header::HOST, HeaderValue::from_str(host).unwrap());
+        headers
+    }
+
+    #[test]
+    fn accepts_the_configured_public_origin() {
+        assert!(enforce_same_origin(
+            &config(),
+            &headers("https://panel.example.com", "127.0.0.1:3000")
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn accepts_a_preview_or_direct_bind_host() {
+        assert!(enforce_same_origin(
+            &config(),
+            &headers("http://127.0.0.1:3000", "127.0.0.1:3000")
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn accepts_a_trusted_forwarded_host() {
+        let mut headers = headers("https://preview.example.test", "127.0.0.1:3000");
+        headers.insert(
+            "x-forwarded-host",
+            HeaderValue::from_static("preview.example.test"),
+        );
+        assert!(enforce_same_origin(&config(), &headers).is_ok());
+    }
+
+    #[test]
+    fn rejects_a_foreign_origin() {
+        assert!(enforce_same_origin(
+            &config(),
+            &headers("https://evil.example", "panel.example.com")
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn rejects_null_and_empty_origins() {
+        assert!(enforce_same_origin(&config(), &headers("null", "panel.example.com")).is_err());
+        assert!(enforce_same_origin(&config(), &headers("", "panel.example.com")).is_err());
     }
 }

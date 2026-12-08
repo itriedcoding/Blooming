@@ -9,6 +9,7 @@ pub mod files;
 pub mod nodes;
 pub mod remote;
 pub mod schedules;
+pub mod update;
 
 use std::time::Duration;
 
@@ -40,7 +41,8 @@ pub fn router(state: AppState) -> Router {
         .merge(nodes::routes())
         .merge(eggs::routes())
         .merge(admin_servers::routes())
-        .merge(remote::routes());
+        .merge(remote::routes())
+        .merge(update::routes());
 
     let mut app = Router::new().nest("/api", api);
 

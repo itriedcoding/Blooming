@@ -9,6 +9,8 @@ file it writes containing a credential is created with mode `0600`.
 | `install-panel.sh` | Panel host: PostgreSQL, Redis, service user, binary, systemd, optional Nginx |
 | `install-daemon.sh` | Node host: Docker, TLS config, data directories, binary, systemd |
 | `upgrade.sh` | Replace panel/daemon binaries from a release (or rebuild) with rollback |
+| `panel-update.sh` | Root updater used by the panel update timer and sidebar controls |
+| `daemon-update.sh` | Root updater used by the daemon update timer on node hosts |
 | `backup.sh` | Dump PostgreSQL and archive `/etc/blooming` and node backup archives |
 | `restore.sh` | Restore a backup directory (prompts before replacing the database) |
 | `healthcheck.sh` | Verify panel, database, Redis, daemon TLS/API and disk headroom |
@@ -22,8 +24,9 @@ file it writes containing a credential is created with mode `0600`.
 - `install-daemon.sh` installs Docker 24.0.7 from `docker.io`. The Compose plugin
   is a separate package (`docker-compose-v2`) and is only needed for the Docker
   panel deployment, not for the daemon.
-- No release assets are published yet, so installers fall back to building from
-  source. Budget 2 GB RAM or swap for the panel build.
+- Until the first stable release is published, installers fall back to building
+  from source. Budget 2 GB RAM or swap for the panel build. Automatic updates
+  also wait for a published stable release.
 
 ## Install
 
@@ -58,14 +61,40 @@ sudo bash upgrade.sh --daemon --version 1.2.0
 The script keeps a timestamped copy of the previous binary and restores it if
 the service does not become healthy. Panel migrations run automatically on boot.
 
+## Automatic updates
+
+`install-panel.sh` and `upgrade.sh --panel` install `panel-update.sh`, the
+six-hour `blooming-panel-update.timer`, and the request-driven
+`blooming-panel-update.path`. The updater verifies the release checksum, swaps
+the binary and frontend, restarts the panel, and rolls back when the health
+check fails. Status is written to `/var/lib/blooming/update-status.json` and
+shown in the panel sidebar.
+
+`install-daemon.sh` and `upgrade.sh --daemon` install `daemon-update.sh` and
+the six-hour `blooming-daemon-update.timer` on node hosts. It updates only the
+daemon binary, checks the local TLS `/health` endpoint, and restores
+`/var/lib/blooming/daemon-update-backup/blooming-daemon` if the restart fails.
+
+```bash
+# panel host
+sudo /usr/local/lib/blooming/panel-update --check
+sudo /usr/local/lib/blooming/panel-update
+journalctl -u blooming-panel-update -f
+
+# node host
+sudo /usr/local/lib/blooming/daemon-update --check
+sudo /usr/local/lib/blooming/daemon-update
+journalctl -u blooming-daemon-update -f
+```
+
 ## Release assets
 
 Installers prefer the archives from the latest GitHub release and only build
 from source when no asset is available. Publish both archives from **Actions →
 Release → Run workflow** with a semver version, or push a `v*` tag. The workflow
-builds `blooming-panel-x86_64-unknown-linux-gnu.tar.gz`,
-`blooming-daemon-x86_64-unknown-linux-gnu.tar.gz`, the docs archive and
-`SHA256SUMS.txt`. Pre-releases are not used by `/releases/latest/download`;
+builds `blooming-panel-x86_64-unknown-linux-gnu.tar.gz` (with the panel updater
+and units), `blooming-daemon-x86_64-unknown-linux-gnu.tar.gz` (with the daemon
+updater and units), the docs archive and `SHA256SUMS.txt`. Pre-releases are not used by `/releases/latest/download`;
 point `BLOOMING_RELEASE_BASE` at the versioned release to test one.
 
 ## Backup

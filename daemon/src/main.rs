@@ -13,6 +13,10 @@ use blooming_daemon::{docker, routes, sftp};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    #[allow(deprecated)]
+    // ring is the deliberate crypto backend; rustls flags it for lacking post-quantum support.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     if std::env::args().any(|arg| arg == "--version" || arg == "-V") {
         println!("blooming-daemon {}", env!("CARGO_PKG_VERSION"));
         return Ok(());

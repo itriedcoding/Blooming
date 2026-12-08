@@ -1,0 +1,12 @@
+[Unit]
+Description=Check for Blooming Daemon updates every six hours
+Documentation=https://github.com/itriedcoding/Blooming
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=6h
+RandomizedDelaySec=5min
+Unit=blooming-daemon-update.service
+
+[Install]
+WantedBy=timers.target

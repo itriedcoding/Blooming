@@ -4,7 +4,7 @@ import type { AuthMe, User } from "@/lib/types";
 interface AuthState {
   user: User | null;
   permissions: { admin: boolean; root_admin: boolean };
-  panel: { name: string; maintenance: boolean };
+  panel: { name: string; maintenance: boolean; version?: string };
   setSession: (me: AuthMe) => void;
   setUser: (user: User) => void;
   clear: () => void;
@@ -13,7 +13,7 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   permissions: { admin: false, root_admin: false },
-  panel: { name: "Blooming", maintenance: false },
+  panel: { name: "Blooming", maintenance: false, version: "1.0.0" },
   setSession: (me) =>
     set({
       user: me.user,
@@ -25,7 +25,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({
       user: null,
       permissions: { admin: false, root_admin: false },
-      panel: { name: "Blooming", maintenance: false },
+      panel: { name: "Blooming", maintenance: false, version: "1.0.0" },
     }),
 }));
 

@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch};
 use axum::{Json, Router};
 use chrono::Utc;
@@ -23,6 +24,7 @@ pub fn routes() -> Router<AppState> {
         .route("/admin/users/{id}", patch(update_user).delete(delete_user))
         .route("/admin/settings", get(get_settings).patch(update_settings))
         .route("/admin/audit", get(audit))
+        .route("/admin/audit/export", get(audit_export))
 }
 
 #[derive(FromRow)]
@@ -605,6 +607,71 @@ pub struct AuditQuery {
     pub actor: Option<String>,
 }
 
+async fn audit_export(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Query(query): Query<AuditQuery>,
+) -> ApiResult<Response> {
+    auth.require_admin()?;
+    let event = format!("%{}%", query.event.unwrap_or_default().trim());
+    let actor = format!("%{}%", query.actor.unwrap_or_default().trim());
+    let logs = sqlx::query_as::<_, AuditLog>(
+        "select id, actor_id, actor_name, event, target_type, target_id, metadata, ip, created_at
+         from audit_logs where event ilike $1 and actor_name ilike $2
+         order by created_at desc limit 10000",
+    )
+    .bind(&event)
+    .bind(&actor)
+    .fetch_all(&state.db)
+    .await?;
+
+    let mut csv = String::from("id,created_at,actor,event,target_type,target_id,ip,metadata\n");
+    for log in logs {
+        let metadata = serde_json::to_string(&log.metadata).unwrap_or_else(|_| "{}".into());
+        let fields = [
+            log.id.to_string(),
+            log.created_at.to_rfc3339(),
+            log.actor_name,
+            log.event,
+            log.target_type,
+            log.target_id,
+            log.ip,
+            metadata,
+        ];
+        csv.push_str(
+            &fields
+                .iter()
+                .map(|field| csv_field(field))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+        csv.push('\n');
+    }
+
+    let mut response = csv.into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    response.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        header::HeaderValue::from_static("attachment; filename=\"blooming-audit.csv\""),
+    );
+    Ok(response)
+}
+
+fn csv_field(value: &str) -> String {
+    let value = if matches!(
+        value.trim_start().chars().next(),
+        Some('=' | '+' | '-' | '@')
+    ) {
+        format!("'{value}")
+    } else {
+        value.to_string()
+    };
+    format!("\"{}\"", value.replace('"', "\"\""))
+}
+
 async fn audit(
     State(state): State<AppState>,
     auth: AuthedUser,
@@ -636,4 +703,22 @@ async fn audit(
     .await?;
 
     Ok(Json(helpers::collection(logs, total, page, per_page)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::csv_field;
+
+    #[test]
+    fn csv_fields_are_quoted_and_escaped() {
+        assert_eq!(csv_field("plain"), "\"plain\"");
+        assert_eq!(csv_field("a\"b"), "\"a\"\"b\"");
+    }
+
+    #[test]
+    fn csv_fields_cannot_start_a_spreadsheet_formula() {
+        assert_eq!(csv_field("=1+1"), "\"'=1+1\"");
+        assert_eq!(csv_field(" =1+1"), "\"' =1+1\"");
+        assert_eq!(csv_field("@import"), "\"'@import\"");
+    }
 }

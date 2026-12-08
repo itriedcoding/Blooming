@@ -18,6 +18,7 @@
   <div class="header-links">
     <a href="installation.html">Install</a>
     <a href="api.html">API</a>
+    <a href="releases.html">Releases</a>
     <a href="https://github.com/itriedcoding/Blooming" rel="noopener">GitHub</a>
   </div>
   <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">
@@ -40,6 +41,7 @@
     <a href="eggs.html" data-nav="eggs">Egg compatibility <span class="tag">core</span></a>
     <a href="daemon.html" data-nav="daemon">Daemon</a>
     <a href="api.html" data-nav="api">API reference</a>
+    <a href="releases.html" data-nav="releases">Releases</a>
   </div>
   <div class="sidebar-group" data-group="resources">
     <div class="sidebar-title">Resources</div>
@@ -169,6 +171,18 @@ journalctl -u blooming-daemon --since "1 hour ago" | grep -E "WARN|ERROR"</code>
     <div class="code" data-lang="bash"><pre><code>systemctl restart blooming-daemon
 systemctl status blooming-daemon --no-pager
 journalctl -u blooming-daemon -n 100 --no-pager</code></pre></div>
+
+    <h3>Automatic daemon updates</h3>
+    <p>The node installer enables <code>blooming-daemon-update.timer</code>. Every six hours it checks the latest stable GitHub release, verifies <code>SHA256SUMS.txt</code>, replaces <code>/usr/local/bin/blooming-daemon</code>, restarts the unit and waits for the local TLS <code>/health</code> endpoint. If the new daemon does not answer, the previous binary is restored from <code>/var/lib/blooming/daemon-update-backup</code>. Running Docker containers are not removed.</p>
+    <div class="code" data-lang="bash"><pre><code># check without changing files
+sudo /usr/local/lib/blooming/daemon-update --check
+
+# install immediately
+sudo /usr/local/lib/blooming/daemon-update
+
+cat /var/lib/blooming/daemon-update-status.json
+journalctl -u blooming-daemon-update -n 50 --no-pager</code></pre></div>
+    <p>To opt out, disable <code>blooming-daemon-update.timer</code>; re-run <code>bash install-daemon.sh</code> or <code>upgrade.sh --daemon</code> to restore it.</p>
 
     <h3>Removing a node</h3>
     <p>Transfer or delete every server on the node before deleting it in the panel. Then stop the service and remove the data directory:</p>

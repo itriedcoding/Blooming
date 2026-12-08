@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -24,6 +24,7 @@ use crate::state::AppState;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/admin/servers", get(list).post(create))
+        .route("/admin/servers/bulk/power", post(bulk_power))
         .route(
             "/admin/servers/{uuid}",
             get(detail).patch(update).delete(remove),
@@ -94,6 +95,170 @@ async fn list(
 
     let data: Vec<Value> = rows.iter().map(super::client::summary_json).collect();
     Ok(Json(helpers::collection(data, total, page, per_page)))
+}
+
+#[derive(Deserialize)]
+pub struct BulkPowerRequest {
+    pub action: String,
+    pub uuids: Vec<Uuid>,
+}
+
+/// Starts, stops, restarts or kills several servers in one audited action.
+/// Partial failures are returned per server instead of failing the whole batch.
+async fn bulk_power(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    headers: HeaderMap,
+    Json(request): Json<BulkPowerRequest>,
+) -> ApiResult<Json<Value>> {
+    auth.require_admin()?;
+    let action = request.action.trim().to_lowercase();
+    if !matches!(action.as_str(), "start" | "stop" | "restart" | "kill") {
+        return Err(ApiError::validation(
+            "action must be start, stop, restart or kill",
+        ));
+    }
+
+    let mut seen = HashSet::new();
+    let uuids: Vec<Uuid> = request
+        .uuids
+        .into_iter()
+        .filter(|uuid| seen.insert(*uuid))
+        .collect();
+    if uuids.is_empty() {
+        return Err(ApiError::validation("select at least one server"));
+    }
+    if uuids.len() > 50 {
+        return Err(ApiError::validation(
+            "bulk power is limited to 50 servers per request",
+        ));
+    }
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    let optimistic = match action.as_str() {
+        "start" | "restart" => "starting",
+        "stop" => "stopping",
+        "kill" => "offline",
+        _ => "offline",
+    };
+    let mut succeeded = Vec::new();
+    let mut failed = Vec::new();
+
+    for uuid in uuids {
+        let server_id =
+            match sqlx::query_scalar::<_, Uuid>("select id from servers where uuid = $1")
+                .bind(uuid)
+                .fetch_optional(&state.db)
+                .await
+            {
+                Ok(Some(server_id)) => server_id,
+                Ok(None) => {
+                    failed.push(json!({ "uuid": uuid, "error": "server not found" }));
+                    continue;
+                }
+                Err(err) => {
+                    failed.push(json!({ "uuid": uuid, "error": err.to_string() }));
+                    continue;
+                }
+            };
+        let server = match super::client::load_server_full(&state, server_id).await {
+            Ok(server) => server,
+            Err(err) => {
+                failed.push(json!({ "uuid": uuid, "error": err.detail }));
+                continue;
+            }
+        };
+        if server.suspended || server.install_status != "success" {
+            failed.push(json!({
+                "uuid": server.uuid,
+                "name": server.name,
+                "error": if server.suspended {
+                    "server is suspended"
+                } else {
+                    "server installation has not completed"
+                }
+            }));
+            continue;
+        }
+
+        let node = match super::client::load_node(&state, server.node_id).await {
+            Ok(node) => node,
+            Err(err) => {
+                failed
+                    .push(json!({ "uuid": server.uuid, "name": server.name, "error": err.detail }));
+                continue;
+            }
+        };
+        if node.maintenance {
+            failed.push(json!({
+                "uuid": server.uuid,
+                "name": server.name,
+                "error": "node is in maintenance mode"
+            }));
+            continue;
+        }
+
+        let client = match NodeClient::new(&state, node).await {
+            Ok(client) => client,
+            Err(err) => {
+                failed
+                    .push(json!({ "uuid": server.uuid, "name": server.name, "error": err.detail }));
+                continue;
+            }
+        };
+        if let Err(err) = client.power(server.uuid, &action).await {
+            failed.push(json!({ "uuid": server.uuid, "name": server.name, "error": err.detail }));
+            continue;
+        }
+
+        sqlx::query("update servers set status = $1, updated_at = now() where id = $2")
+            .bind(optimistic)
+            .bind(server.id)
+            .execute(&state.db)
+            .await?;
+        if action == "start" || action == "restart" {
+            sqlx::query("update servers set last_started_at = now() where id = $1")
+                .bind(server.id)
+                .execute(&state.db)
+                .await?;
+        }
+        helpers::activity(
+            &state.db,
+            server.id,
+            Some(auth.user.id),
+            "server:power",
+            json!({ "action": action, "source": "bulk" }),
+            &ip,
+        )
+        .await;
+        succeeded.push(json!({
+            "uuid": server.uuid,
+            "name": server.name,
+            "status": optimistic
+        }));
+    }
+
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "server.bulk_power",
+        "fleet",
+        "bulk",
+        json!({
+            "action": action,
+            "succeeded": succeeded.len(),
+            "failed": failed.len()
+        }),
+        &ip,
+    )
+    .await;
+
+    Ok(Json(helpers::ok(json!({
+        "action": action,
+        "succeeded": succeeded,
+        "failed": failed,
+        "requested": succeeded.len() + failed.len()
+    }))))
 }
 
 async fn detail(

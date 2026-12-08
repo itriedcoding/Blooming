@@ -73,7 +73,7 @@ command -v systemctl >/dev/null || die "systemd is required"
 log "Installing system packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq curl ca-certificates openssl >/dev/null
+apt-get install -y -qq curl ca-certificates openssl jq >/dev/null
 
 if ! command -v docker >/dev/null 2>&1; then
   log "Installing Docker"
@@ -130,21 +130,68 @@ build_from_source() {
   log "Building blooming-daemon (this takes a few minutes)"
   ( cd "$REPO_ROOT" && cargo build --release -p blooming-daemon )
   install -m 0755 "$REPO_ROOT/target/release/blooming-daemon" /usr/local/bin/blooming-daemon
+  install_daemon_updater "$REPO_ROOT"
+}
+
+verify_release_asset() {
+  local dir="$1" asset="$2"
+  curl -fsSL "${RELEASE_BASE}/SHA256SUMS.txt" -o "${dir}/SHA256SUMS.txt" \
+    || die "could not download SHA256SUMS.txt for ${asset}"
+  grep -qE "^[0-9a-f]{64}  (\./)?${asset}$" "${dir}/SHA256SUMS.txt" \
+    || die "SHA256SUMS.txt does not contain ${asset}"
+  ( cd "$dir" && grep -E "^[0-9a-f]{64}  (\./)?${asset}$" SHA256SUMS.txt | sha256sum -c - >/dev/null ) \
+    || die "checksum verification failed for ${asset}"
 }
 
 install_from_release() {
-  local tmp
+  local tmp asset="blooming-daemon-x86_64-unknown-linux-gnu.tar.gz"
   tmp="$(mktemp -d)"
   log "Downloading release binary"
-  if ! curl -fsSL "${RELEASE_BASE}/blooming-daemon-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/daemon.tgz"; then
+  if ! curl -fsSL "${RELEASE_BASE}/${asset}" -o "$tmp/${asset}"; then
     rm -rf "$tmp"
     warn "no release asset available at ${RELEASE_BASE}"
     build_from_source
     return
   fi
-  tar -xzf "$tmp/daemon.tgz" -C "$tmp"
+  verify_release_asset "$tmp" "$asset"
+  tar -xzf "$tmp/${asset}" -C "$tmp"
   install -m 0755 "$tmp/blooming-daemon" /usr/local/bin/blooming-daemon
+  install_daemon_updater "$tmp"
   rm -rf "$tmp"
+}
+
+install_daemon_updater() {
+  local source_dir="${1:-}"
+  local unit
+  log "Installing the automatic daemon updater"
+  install -d -m 0755 /usr/local/lib/blooming
+
+  if [[ -n "$source_dir" && -f "$source_dir/daemon-update" ]]; then
+    install -m 0755 "$source_dir/daemon-update" /usr/local/lib/blooming/daemon-update
+  elif [[ -n "$source_dir" && -f "$source_dir/scripts/daemon-update.sh" ]]; then
+    install -m 0755 "$source_dir/scripts/daemon-update.sh" /usr/local/lib/blooming/daemon-update
+  else
+    curl -fsSL "${REPO_RAW}/scripts/daemon-update.sh" -o /usr/local/lib/blooming/daemon-update \
+      || die "could not download the daemon updater"
+    chmod 0755 /usr/local/lib/blooming/daemon-update
+  fi
+
+  for unit in service timer; do
+    if [[ -n "$source_dir" && -f "$source_dir/blooming-daemon-update.${unit}" ]]; then
+      install -m 0644 "$source_dir/blooming-daemon-update.${unit}" \
+        "/etc/systemd/system/blooming-daemon-update.${unit}"
+    elif [[ -n "$source_dir" && -f "$source_dir/deploy/systemd/blooming-daemon-update.${unit}" ]]; then
+      install -m 0644 "$source_dir/deploy/systemd/blooming-daemon-update.${unit}" \
+        "/etc/systemd/system/blooming-daemon-update.${unit}"
+    else
+      curl -fsSL "${REPO_RAW}/deploy/systemd/blooming-daemon-update.${unit}" \
+        -o "/etc/systemd/system/blooming-daemon-update.${unit}" \
+        || die "could not download the daemon updater ${unit}"
+    fi
+  done
+
+  systemctl daemon-reload
+  systemctl enable --now blooming-daemon-update.timer >/dev/null
 }
 
 if [[ "$FROM_SOURCE" -eq 1 ]]; then
@@ -158,7 +205,7 @@ log "Installing systemd unit"
 if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/deploy/systemd/blooming-daemon.service" ]]; then
   install -m 0644 "$REPO_ROOT/deploy/systemd/blooming-daemon.service" /etc/systemd/system/blooming-daemon.service
 else
-  curl -fsSL "${RAW_BASE}/deploy/systemd/blooming-daemon.service" -o /etc/systemd/system/blooming-daemon.service \
+  curl -fsSL "${REPO_RAW}/deploy/systemd/blooming-daemon.service" -o /etc/systemd/system/blooming-daemon.service \
     || die "could not download the systemd unit; copy deploy/systemd/blooming-daemon.service manually"
 fi
 

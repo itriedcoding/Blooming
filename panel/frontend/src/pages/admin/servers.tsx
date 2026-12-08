@@ -5,11 +5,15 @@ import {
   ArrowRightLeft,
   ExternalLink,
   Pencil,
+  Play,
   Plus,
   Power,
   RefreshCw,
+  RotateCw,
   Server as ServerIcon,
+  Square,
   Trash2,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
@@ -21,6 +25,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -113,6 +118,7 @@ export default function AdminServersPage() {
   const [transferring, setTransferring] = useState<ServerSummary | null>(null);
   const [transferNode, setTransferNode] = useState("");
   const [transferAllocation, setTransferAllocation] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -125,6 +131,10 @@ export default function AdminServersPage() {
   useEffect(() => {
     if (newParam) setCreateOpen(true);
   }, [newParam]);
+
+  useEffect(() => {
+    setSelected([]);
+  }, [page, search, nodeFilter, ownerFilter, statusFilter]);
 
   const closeCreate = () => {
     setCreateOpen(false);
@@ -280,11 +290,47 @@ export default function AdminServersPage() {
     onError: (error) => toast.error(message(error, "Unable to delete server")),
   });
 
+  const bulkPower = useMutation({
+    mutationFn: ({ action, uuids }: { action: "start" | "stop" | "restart" | "kill"; uuids: string[] }) =>
+      api.admin.bulkPower(action, uuids),
+    onSuccess: (result) => {
+      const { action, succeeded, failed } = result.data;
+      if (succeeded.length > 0) {
+        toast.success(`${action} sent to ${succeeded.length} server${succeeded.length === 1 ? "" : "s"}`);
+      }
+      if (failed.length > 0) {
+        const details = failed
+          .slice(0, 3)
+          .map((entry) => `${entry.name ?? entry.uuid}: ${entry.error}`)
+          .join(" · ");
+        toast.error(`${failed.length} server${failed.length === 1 ? "" : "s"} did not accept ${action}`, {
+          description: details,
+        });
+      }
+      setSelected([]);
+      invalidate();
+    },
+    onError: (error) => toast.error(message(error, "Bulk power action failed")),
+  });
+
   const list = servers.data?.data ?? [];
   const meta = servers.data?.meta;
   const nodeList = nodes.data ?? [];
   const ownerList = users.data ?? [];
   const allocationList = allocations.data ?? [];
+  const allSelected = list.length > 0 && list.every((server) => selected.includes(server.uuid));
+  const someSelected = list.some((server) => selected.includes(server.uuid));
+  const bulkActions: {
+    action: "start" | "stop" | "restart" | "kill";
+    label: string;
+    icon: typeof Play;
+    destructive: boolean;
+  }[] = [
+    { action: "start", label: "Start", icon: Play, destructive: false },
+    { action: "restart", label: "Restart", icon: RotateCw, destructive: false },
+    { action: "stop", label: "Stop", icon: Square, destructive: true },
+    { action: "kill", label: "Kill", icon: Zap, destructive: true },
+  ];
 
   return (
     <div>
@@ -362,6 +408,39 @@ export default function AdminServersPage() {
           </div>
         </div>
 
+        {selected.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-neutral-900 bg-neutral-950/60 px-3 py-2">
+            <span className="mr-1 text-[11px] text-neutral-400">
+              {selected.length} selected
+            </span>
+            {bulkActions.map(({ action, label, icon: Icon, destructive }) => (
+              <ConfirmDialog
+                key={action}
+                title={`${label} selected servers`}
+                description={`Send ${label.toLowerCase()} to ${selected.length} selected server${selected.length === 1 ? "" : "s"}? Servers that are suspended, still installing or on a maintenance node are skipped.`}
+                confirmLabel={label}
+                destructive={destructive}
+                pending={bulkPower.isPending}
+                onConfirm={() => bulkPower.mutate({ action, uuids: selected })}
+                trigger={
+                  <Button variant="secondary" size="sm" className="h-7 px-2 text-[10.5px]" disabled={bulkPower.isPending}>
+                    <Icon className="h-3 w-3" />
+                    {label}
+                  </Button>
+                }
+              />
+            ))}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-[10.5px] text-neutral-500"
+              onClick={() => setSelected([])}
+            >
+              Clear
+            </Button>
+          </div>
+        ) : null}
+
         {servers.isLoading ? (
           <LoadingTable rows={7} columns={5} />
         ) : servers.error ? (
@@ -383,6 +462,15 @@ export default function AdminServersPage() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-8 pr-0">
+                  <Checkbox
+                    checked={allSelected ? true : someSelected ? "indeterminate" : false}
+                    onCheckedChange={(checked) =>
+                      setSelected(checked ? list.map((server) => server.uuid) : [])
+                    }
+                    aria-label="Select all servers on this page"
+                  />
+                </TableHead>
                 <TableHead>Server</TableHead>
                 <TableHead>Owner</TableHead>
                 <TableHead>Node</TableHead>
@@ -395,6 +483,19 @@ export default function AdminServersPage() {
             <TableBody>
               {list.map((server) => (
                 <TableRow key={server.uuid}>
+                  <TableCell className="w-8 pr-0">
+                    <Checkbox
+                      checked={selected.includes(server.uuid)}
+                      onCheckedChange={(checked) =>
+                        setSelected((current) =>
+                          checked
+                            ? Array.from(new Set([...current, server.uuid]))
+                            : current.filter((uuid) => uuid !== server.uuid),
+                        )
+                      }
+                      aria-label={`Select ${server.name}`}
+                    />
+                  </TableCell>
                   <TableCell>
                     <Link
                       to={`/servers/${server.uuid}`}
