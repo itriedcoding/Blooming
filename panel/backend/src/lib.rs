@@ -1,4 +1,4 @@
-//! Ferrite Panel library root.
+//! Blooming Panel library root.
 //!
 //! The binary in `main.rs` is a thin wrapper around these modules so that
 //! integration tests can exercise egg parsing, validation and rendering

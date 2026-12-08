@@ -1,4 +1,4 @@
-//! Ferrite node daemon library. The binary in `main.rs` is a thin wrapper so
+//! Blooming node daemon library. The binary in `main.rs` is a thin wrapper so
 //! that integration tests can exercise the egg engine and filesystem layer.
 
 pub mod attach;

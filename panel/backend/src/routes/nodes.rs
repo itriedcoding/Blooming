@@ -205,7 +205,7 @@ fn validate_node_fields(node: &CreateNode) -> ApiResult<(String, String, i32)> {
 
 fn install_payload(node: &Node, token: &str, cfg: &crate::config::Config) -> Value {
     let config = format!(
-        "uuid = \"{}\"\ntoken = \"{}\"\npanel_url = \"{}\"\nbind = \"0.0.0.0:{}\"\ndata_dir = \"/var/lib/ferrite\"\ndocker_socket = \"/var/run/docker.sock\"\ntls_cert = \"/etc/ferrite/tls/cert.pem\"\ntls_key = \"/etc/ferrite/tls/key.pem\"\nsftp_enabled = true\nsftp_bind = \"0.0.0.0:2022\"\nbackup_dir = \"/var/lib/ferrite/backups\"\nverify_panel_tls = true\n",
+        "uuid = \"{}\"\ntoken = \"{}\"\npanel_url = \"{}\"\nbind = \"0.0.0.0:{}\"\ndata_dir = \"/var/lib/blooming\"\ndocker_socket = \"/var/run/docker.sock\"\ntls_cert = \"/etc/blooming/tls/cert.pem\"\ntls_key = \"/etc/blooming/tls/key.pem\"\nsftp_enabled = true\nsftp_bind = \"0.0.0.0:2022\"\nbackup_dir = \"/var/lib/blooming/backups\"\nverify_panel_tls = true\n",
         node.id, token, cfg.app_url.trim_end_matches('/'), node.port
     );
     let command = format!(
@@ -220,7 +220,7 @@ fn install_payload(node: &Node, token: &str, cfg: &crate::config::Config) -> Val
         "node_id": node.id,
         "daemon_url": node.base_url(),
         "config_toml": config,
-        "config_path": "/etc/ferrite/config.toml",
+        "config_path": "/etc/blooming/config.toml",
         "install_command": command,
         "sftp_port": 2022,
         "note": "Run the installation command on the node as root. The daemon generates a self-signed TLS certificate on first boot; set verify_tls=false on this node, or install a trusted certificate, before it can be reached."

@@ -3,13 +3,13 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
-/// Daemon configuration, loaded from `/etc/ferrite/config.toml` unless
-/// `FERRITE_CONFIG` points elsewhere.
+/// Daemon configuration, loaded from `/etc/blooming/config.toml` unless
+/// `BLOOMING_CONFIG` points elsewhere.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Config {
     /// Panel-generated node identifier.
     pub uuid: String,
-    /// Panel-generated node token (`frn_...`).
+    /// Panel-generated node token (`blm_...`).
     pub token: String,
     /// Panel base URL, used for callbacks and SFTP authentication.
     pub panel_url: String,
@@ -48,16 +48,16 @@ fn default_bind() -> String {
     "0.0.0.0:8443".into()
 }
 fn default_data_dir() -> PathBuf {
-    PathBuf::from("/var/lib/ferrite")
+    PathBuf::from("/var/lib/blooming")
 }
 fn default_docker_socket() -> String {
     "/var/run/docker.sock".into()
 }
 fn default_cert() -> PathBuf {
-    PathBuf::from("/etc/ferrite/tls/cert.pem")
+    PathBuf::from("/etc/blooming/tls/cert.pem")
 }
 fn default_key() -> PathBuf {
-    PathBuf::from("/etc/ferrite/tls/key.pem")
+    PathBuf::from("/etc/blooming/tls/key.pem")
 }
 fn default_sftp_bind() -> String {
     "0.0.0.0:2022".into()
@@ -75,7 +75,7 @@ fn default_true() -> bool {
 impl Config {
     pub fn load() -> Result<Self> {
         let path =
-            std::env::var("FERRITE_CONFIG").unwrap_or_else(|_| "/etc/ferrite/config.toml".into());
+            std::env::var("BLOOMING_CONFIG").unwrap_or_else(|_| "/etc/blooming/config.toml".into());
         Self::load_from(Path::new(&path))
     }
 
@@ -90,8 +90,8 @@ impl Config {
     }
 
     fn validate(&self) -> Result<()> {
-        if self.token.len() < 24 || !self.token.starts_with("frn_") {
-            anyhow::bail!("token must be a panel generated node token (frn_...)");
+        if self.token.len() < 24 || !self.token.starts_with("blm_") {
+            anyhow::bail!("token must be a panel generated node token (blm_...)");
         }
         if self.uuid.trim().is_empty() {
             anyhow::bail!("uuid is required");

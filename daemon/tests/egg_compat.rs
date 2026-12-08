@@ -5,11 +5,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use ferrite_daemon::egg::{
+use blooming_daemon::egg::{
     apply_config_files, render, set_json, set_properties, set_xml, set_yaml,
 };
-use ferrite_daemon::files;
-use ferrite_daemon::state::{AllocationSpec, EggRuntime, Limits, ServerConfig};
+use blooming_daemon::files;
+use blooming_daemon::state::{AllocationSpec, EggRuntime, Limits, ServerConfig};
 
 fn config_for(egg_config: serde_json::Value, denylist: Vec<String>) -> ServerConfig {
     ServerConfig {
@@ -22,7 +22,7 @@ fn config_for(egg_config: serde_json::Value, denylist: Vec<String>) -> ServerCon
         environment: BTreeMap::from([
             ("SERVER_JARFILE".to_string(), "server.jar".to_string()),
             ("SERVER_PORT".to_string(), "25565".to_string()),
-            ("MOTD".to_string(), "Ferrite".to_string()),
+            ("MOTD".to_string(), "Blooming".to_string()),
         ]),
         limits: Limits::default(),
         allocations: vec![AllocationSpec {
@@ -87,7 +87,7 @@ fn pterodactyl_properties_rule() {
 
     let content = std::fs::read_to_string(root.join("server.properties")).unwrap();
     assert!(content.contains("server-port=25565"));
-    assert!(content.contains("motd=Ferrite"));
+    assert!(content.contains("motd=Blooming"));
     assert!(content.contains("level-name=world"));
     assert!(content.contains("online-mode=true"));
 }
@@ -116,10 +116,10 @@ fn pterodactyl_yaml_and_json_rules() {
     apply_config_files(&config_for(egg, vec![]), root);
 
     let yaml = std::fs::read_to_string(root.join("config.yml")).unwrap();
-    assert!(yaml.contains("motd: Ferrite"), "{yaml}");
+    assert!(yaml.contains("motd: Blooming"), "{yaml}");
     let json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(root.join("config.json")).unwrap()).unwrap();
-    assert_eq!(json["server"]["motd"], "Ferrite");
+    assert_eq!(json["server"]["motd"], "Blooming");
     assert_eq!(json["server"]["port"], 25566);
 }
 
@@ -143,9 +143,9 @@ fn pterodactyl_file_parser_replaces_literals() {
 #[test]
 fn xml_element_update_preserves_document() {
     let original = r#"<?xml version="1.0"?><server><name>old</name><port>25565</port></server>"#;
-    let updated = set_xml(original, "server.name", "Ferrite & Co").unwrap();
+    let updated = set_xml(original, "server.name", "Blooming & Co").unwrap();
     assert!(
-        updated.contains("<name>Ferrite &amp; Co</name>"),
+        updated.contains("<name>Blooming &amp; Co</name>"),
         "{updated}"
     );
     assert!(updated.contains("<port>25565</port>"));
@@ -177,7 +177,7 @@ fn rejects_traversal_and_internal_state() {
     std::fs::write(root.join("world/level.dat"), b"data").unwrap();
     assert!(files::resolve(root, "../outside").is_err());
     assert!(files::resolve(root, "/etc/passwd").is_err());
-    assert!(files::resolve(root, ".ferrite/config.json").is_err());
+    assert!(files::resolve(root, ".blooming/config.json").is_err());
     assert!(files::resolve(root, "world/level.dat").is_ok());
 }
 

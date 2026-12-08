@@ -398,7 +398,7 @@ mod tests {
     fn env() -> BTreeMap<String, String> {
         BTreeMap::from([
             ("SERVER_PORT".to_string(), "25565".to_string()),
-            ("MOTD".to_string(), "Ferrite".to_string()),
+            ("MOTD".to_string(), "Blooming".to_string()),
             ("NUMBER".to_string(), "7".to_string()),
         ])
     }
@@ -449,8 +449,8 @@ mod tests {
     #[test]
     fn properties_update_and_append() {
         let input = "# comment\nserver-port=25565\nmotd=old\n";
-        let out = set_properties(input, "motd", "Ferrite").unwrap();
-        assert!(out.contains("motd=Ferrite"));
+        let out = set_properties(input, "motd", "Blooming").unwrap();
+        assert!(out.contains("motd=Blooming"));
         assert!(out.contains("# comment"));
         let out = set_properties(&out, "online-mode", "false").unwrap();
         assert!(out.contains("online-mode=false"));
@@ -459,26 +459,26 @@ mod tests {
     #[test]
     fn json_sets_nested_path() {
         let input = r#"{"server":{"port":25565,"motd":"old"}}"#;
-        let out = set_json(input, "server.motd", "Ferrite").unwrap();
+        let out = set_json(input, "server.motd", "Blooming").unwrap();
         let parsed: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(parsed["server"]["motd"], "Ferrite");
+        assert_eq!(parsed["server"]["motd"], "Blooming");
         assert_eq!(parsed["server"]["port"], 25565);
     }
 
     #[test]
     fn yaml_sets_nested_path() {
         let input = "server:\n  port: 25565\n";
-        let out = set_yaml(input, "server.motd", "Ferrite").unwrap();
+        let out = set_yaml(input, "server.motd", "Blooming").unwrap();
         let parsed: serde_yaml::Value = serde_yaml::from_str(&out).unwrap();
-        assert_eq!(parsed["server"]["motd"].as_str(), Some("Ferrite"));
+        assert_eq!(parsed["server"]["motd"].as_str(), Some("Blooming"));
         assert_eq!(parsed["server"]["port"].as_i64(), Some(25565));
     }
 
     #[test]
     fn xml_sets_element_text() {
         let input = r#"<server><port>25565</port><motd>old</motd></server>"#;
-        let out = set_xml(input, "server.motd", "Ferrite & Friends").unwrap();
-        assert!(out.contains("<motd>Ferrite &amp; Friends</motd>"));
+        let out = set_xml(input, "server.motd", "Blooming & Friends").unwrap();
+        assert!(out.contains("<motd>Blooming &amp; Friends</motd>"));
         assert!(out.contains("<port>25565</port>"));
     }
 

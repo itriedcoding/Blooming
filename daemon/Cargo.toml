@@ -1,16 +1,16 @@
 [package]
-name = "ferrite-daemon"
+name = "blooming-daemon"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Ferrite Daemon - lightweight Docker based node runtime"
+description = "Blooming Daemon - lightweight Docker based node runtime"
 authors.workspace = true
 repository.workspace = true
 keywords.workspace = true
 
 [[bin]]
-name = "ferrite-daemon"
+name = "blooming-daemon"
 path = "src/main.rs"
 
 [dependencies]

@@ -92,7 +92,7 @@ pub async fn export(state: &AppState, uuid: &str) -> ApiResult<Response<Body>> {
                     continue;
                 };
                 let relative = relative.to_string_lossy();
-                if relative.starts_with(".ferrite/") || relative == ".ferrite" {
+                if relative.starts_with(".blooming/") || relative == ".blooming" {
                     continue;
                 }
                 builder
@@ -175,7 +175,7 @@ pub async fn import(state: &AppState, uuid: &str, body: Body) -> ApiResult<Statu
     extracted?;
 
     // Preserve daemon metadata across the swap.
-    let meta_backup = server_dir.join(".ferrite").join("config.json");
+    let meta_backup = server_dir.join(".blooming").join("config.json");
     let meta = std::fs::read(&meta_backup).ok();
     let old = state
         .config
@@ -197,7 +197,7 @@ pub async fn import(state: &AppState, uuid: &str, body: Body) -> ApiResult<Statu
     let _ = std::fs::remove_dir_all(&old);
 
     if let Some(meta) = meta {
-        let meta_dir = server_dir.join(".ferrite");
+        let meta_dir = server_dir.join(".blooming");
         let _ = std::fs::create_dir_all(&meta_dir);
         let _ = std::fs::write(meta_dir.join("config.json"), meta);
     }
@@ -205,7 +205,7 @@ pub async fn import(state: &AppState, uuid: &str, body: Body) -> ApiResult<Statu
     crate::docker::ensure_container(&state.docker, &server_dir, &config).await?;
     entry
         .console
-        .push("[ferrite] server data transferred".into());
+        .push("[blooming] server data transferred".into());
     Ok(StatusCode::OK)
 }
 

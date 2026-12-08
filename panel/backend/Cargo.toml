@@ -1,16 +1,16 @@
 [package]
-name = "ferrite-panel"
+name = "blooming-panel"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Ferrite Panel - lightweight game server management control plane"
+description = "Blooming Panel - lightweight game server management control plane"
 authors.workspace = true
 repository.workspace = true
 keywords.workspace = true
 
 [[bin]]
-name = "ferrite-panel"
+name = "blooming-panel"
 path = "src/main.rs"
 
 [dependencies]

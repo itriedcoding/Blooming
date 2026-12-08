@@ -77,7 +77,7 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
     }
 
     let volume = state.server_dir(uuid);
-    let meta_dir = volume.join(".ferrite");
+    let meta_dir = volume.join(".blooming");
     std::fs::create_dir_all(&meta_dir)
         .map_err(|err| ApiError::internal(format!("unable to create server volume: {err}")))?;
     crate::files::set_private_dir(&volume);
@@ -104,7 +104,7 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
             .await;
     }
 
-    let install_name = format!("ferrite-install-{}", config.uuid_short);
+    let install_name = format!("blooming-install-{}", config.uuid_short);
     let _ = state
         .docker
         .remove_container(
@@ -119,7 +119,7 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
 
     let mut env = config.container_env();
     env.push(format!("SERVER_UUID={uuid}"));
-    env.push("FERRITE_INSTALL=1".into());
+    env.push("BLOOMING_INSTALL=1".into());
 
     let memory = (config.limits.memory_mb.max(0) * MIB).max(1024 * MIB);
     let host_config = HostConfig {
@@ -149,7 +149,7 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
     let create_config = Config::<String> {
         image: Some(container_image),
         entrypoint: Some(entrypoint_parts),
-        cmd: Some(vec!["/mnt/server/.ferrite/install.sh".into()]),
+        cmd: Some(vec!["/mnt/server/.blooming/install.sh".into()]),
         working_dir: Some("/mnt/server".into()),
         env: Some(env),
         labels: Some(HashMap::from([
@@ -180,7 +180,7 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
             ApiError::internal(format!("unable to create install container: {err}"))
         })?;
 
-    entry.console.push("[ferrite] running installation".into());
+    entry.console.push("[blooming] running installation".into());
     entry.console.push_status("installing");
     entry.set_install_status("installing");
     state
@@ -283,7 +283,7 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
     let tail = read_tail(&log_path, 64 * 1024);
     if exit_code != 0 {
         let error = format!("installation exited with code {exit_code}");
-        entry.console.push(format!("[ferrite] {error}"));
+        entry.console.push(format!("[blooming] {error}"));
         entry.console.push_status("offline");
         entry.set_install_status("failed");
         state.panel.install(uuid, "failed", &tail, Some(&error));
@@ -298,18 +298,20 @@ async fn run_install(state: &AppState, uuid: &str, entry: &Arc<ServerEntry>) -> 
             .await
     {
         for line in lines {
-            entry.console.push(format!("[ferrite] {line}"));
+            entry.console.push(format!("[blooming] {line}"));
         }
     }
     if let Err(err) = docker::ensure_container(&state.docker, &volume, &config).await {
         let message = format!("installation finished but container creation failed: {err}");
-        entry.console.push(format!("[ferrite] {message}"));
+        entry.console.push(format!("[blooming] {message}"));
         entry.set_install_status("failed");
         state.panel.install(uuid, "failed", &tail, Some(&message));
         return Ok(());
     }
 
-    entry.console.push("[ferrite] installation complete".into());
+    entry
+        .console
+        .push("[blooming] installation complete".into());
     entry.console.push_status("offline");
     entry.set_install_status("success");
     state.panel.install(uuid, "success", &tail, None);

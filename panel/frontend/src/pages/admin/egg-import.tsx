@@ -246,7 +246,7 @@ export default function EggImportPage() {
       <PageHeader
         eyebrow="Egg library"
         title="Import eggs"
-        description="Drop in Pterodactyl eggs as JSON. Ferrite normalizes string-encoded config, validates variables and stores the original document for round-trip export."
+        description="Drop in Pterodactyl eggs as JSON. Blooming normalizes string-encoded config, validates variables and stores the original document for round-trip export."
         actions={
           <Link to="/admin/eggs" className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}>
             Back to library
@@ -357,7 +357,7 @@ export default function EggImportPage() {
                 />
                 <p className="text-[10.5px] text-neutral-600">
                   One https URL per line. Private, loopback and link-local hosts are rejected. Collection
-                  files expand into every egg they contain; Ferrite saves the source URL for auditing.
+                  files expand into every egg they contain; Blooming saves the source URL for auditing.
                 </p>
                 {urlCount > 0 ? (
                   <div className="text-[10.5px] text-neutral-500">{urlCount} URL(s) queued</div>

@@ -181,7 +181,7 @@ impl RateLimiter {
         limit: i64,
         window: Duration,
     ) -> ApiResult<()> {
-        let counter_key = format!("ferrite:rl:{bucket}:{key}");
+        let counter_key = format!("blooming:rl:{bucket}:{key}");
         let count = self.cache.incr(&counter_key, window).await;
         if count > limit {
             tracing::warn!(bucket, key, count, limit, "rate limit exceeded");

@@ -425,8 +425,13 @@ async fn install_status(
 ) -> ApiResult<Json<Value>> {
     validate_uuid(&uuid)?;
     let entry = state.entry(&uuid)?;
-    let log = std::fs::read_to_string(state.server_dir(&uuid).join(".ferrite").join("install.log"))
-        .unwrap_or_default();
+    let log = std::fs::read_to_string(
+        state
+            .server_dir(&uuid)
+            .join(".blooming")
+            .join("install.log"),
+    )
+    .unwrap_or_default();
     let start = log.len().saturating_sub(64 * 1024);
     Ok(Json(json!({
         "status": entry.get_install_status(),
@@ -760,7 +765,7 @@ async fn upload_file(
         .parent()
         .ok_or_else(|| ApiError::bad_request("invalid destination"))?;
     tokio::fs::create_dir_all(parent).await?;
-    let temp = parent.join(format!(".ferrite-upload-{:016x}", rand::random::<u64>()));
+    let temp = parent.join(format!(".blooming-upload-{:016x}", rand::random::<u64>()));
     let mut file = tokio::fs::File::create(&temp).await?;
     let mut stream = body.into_data_stream();
     let mut written: u64 = 0;

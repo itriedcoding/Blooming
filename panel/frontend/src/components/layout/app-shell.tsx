@@ -37,12 +37,12 @@ export function Logo({ compact = false }: { compact?: boolean }) {
     <Link to="/" className="flex items-center gap-2.5">
       <span className="flex h-7 w-7 items-center justify-center rounded border border-neutral-700 bg-neutral-900">
         <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
-          <path d="M3 3h10v2.2H5.4v2.5h6.2v2.2H5.4V13H3V3Z" fill="currentColor" />
+          <path d="M3 3h7.1c2.5 0 4.1 1.2 4.1 3.3 0 1.3-.7 2.2-1.8 2.7 1.5.4 2.4 1.5 2.4 3 0 2.4-1.7 3.8-4.5 3.8H3V3Zm2.4 2.1v3h3.9c1.2 0 1.8-.5 1.8-1.5s-.6-1.5-1.8-1.5H5.4Zm0 5v3.3h4.2c1.3 0 2-.6 2-1.6s-.7-1.7-2-1.7H5.4Z" fill="currentColor" />
         </svg>
       </span>
       {compact ? null : (
         <span className="flex flex-col leading-none">
-          <span className="text-[13px] font-semibold tracking-tight text-neutral-100">Ferrite</span>
+          <span className="text-[13px] font-semibold tracking-tight text-neutral-100">Blooming</span>
           <span className="mt-0.5 text-[9px] uppercase tracking-[0.22em] text-neutral-600">Panel</span>
         </span>
       )}

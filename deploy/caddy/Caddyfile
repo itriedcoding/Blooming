@@ -1,4 +1,4 @@
-# Ferrite panel with automatic HTTPS.
+# Blooming panel with automatic HTTPS.
 # Install as /etc/caddy/Caddyfile and reload: systemctl reload caddy
 # Caddy obtains and renews certificates automatically.
 

@@ -52,8 +52,8 @@ mod tests {
 
     #[test]
     fn compares_tokens() {
-        assert!(secure_eq(b"frn_abcdef", b"frn_abcdef"));
-        assert!(!secure_eq(b"frn_abcdef", b"frn_abcdeg"));
+        assert!(secure_eq(b"blm_abcdef", b"blm_abcdef"));
+        assert!(!secure_eq(b"blm_abcdef", b"blm_abcdeg"));
         assert!(!secure_eq(b"short", b"longer"));
     }
 }

@@ -24,7 +24,7 @@ pub async fn bootstrap_admin(state: &AppState) -> Result<()> {
     let Some(bootstrap) = state.cfg.bootstrap.clone() else {
         tracing::warn!(
             "no users exist and BOOTSTRAP_ADMIN_EMAIL/BOOTSTRAP_ADMIN_PASSWORD are not set; \
-             create one with `ferrite-panel create-admin <email> <username> <password>`"
+             create one with `blooming-panel create-admin <email> <username> <password>`"
         );
         return Ok(());
     };
@@ -97,18 +97,18 @@ pub async fn demo(state: &AppState, fixtures: &Path) -> Result<()> {
         .await?;
     let owner_id = if users == 0 {
         let password =
-            std::env::var("DEMO_ADMIN_PASSWORD").unwrap_or_else(|_| "FerriteDemo123!".into());
+            std::env::var("DEMO_ADMIN_PASSWORD").unwrap_or_else(|_| "BloomingDemo123!".into());
         let hash = hash_password(&password).await?;
         let id: Uuid = sqlx::query_scalar(
             "insert into users (username, email, password_hash, name_first, name_last,
                                 is_admin, root_admin, server_limit)
-             values ('admin', 'admin@ferrite.local', $1, 'Ferrite', 'Admin', true, true, 100)
+             values ('admin', 'admin@blooming.local', $1, 'Blooming', 'Admin', true, true, 100)
              returning id",
         )
         .bind(hash)
         .fetch_one(&state.db)
         .await?;
-        println!("demo administrator: admin / {password} (admin@ferrite.local)");
+        println!("demo administrator: admin / {password} (admin@blooming.local)");
         id
     } else {
         sqlx::query_scalar::<_, Uuid>(

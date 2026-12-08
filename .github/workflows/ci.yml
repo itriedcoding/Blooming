@@ -59,7 +59,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Import and export every fixture egg
-        run: cargo test -p ferrite-panel --test eggs_compat -- --nocapture
+        run: cargo test -p blooming-panel --test eggs_compat -- --nocapture
 
   frontend:
     name: Frontend build
@@ -177,10 +177,10 @@ jobs:
       - name: Check service and frontend
         run: |
           set -euo pipefail
-          systemctl is-active --quiet ferrite-panel
+          systemctl is-active --quiet blooming-panel
           curl -fsS --max-time 5 http://127.0.0.1:3000/ | grep -q '<div id="root"></div>'
-          echo "ferrite-panel is active and serving the frontend"
+          echo "blooming-panel is active and serving the frontend"
 
       - name: Show panel logs on failure
         if: failure()
-        run: sudo journalctl -u ferrite-panel -n 100 --no-pager || true
+        run: sudo journalctl -u blooming-panel -n 100 --no-pager || true

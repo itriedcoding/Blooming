@@ -1,4 +1,4 @@
-/* Ferrite docs: nav, search, copy buttons, heading anchors. No dependencies. */
+/* Blooming docs: nav, search, copy buttons, heading anchors. No dependencies. */
 (function () {
   'use strict';
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Ferrite Daemon
+Description=Blooming Daemon
 Documentation=https://github.com/itriedcoding/Blooming
 After=network-online.target docker.service
 Requires=docker.service
@@ -8,8 +8,8 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=root
-WorkingDirectory=/var/lib/ferrite
-ExecStart=/usr/local/bin/ferrite-daemon --config /etc/ferrite/config.toml
+WorkingDirectory=/var/lib/blooming
+ExecStart=/usr/local/bin/blooming-daemon --config /etc/blooming/config.toml
 Restart=always
 RestartSec=3
 TimeoutStopSec=30
@@ -20,7 +20,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
-ReadWritePaths=/var/lib/ferrite /etc/ferrite /var/log/ferrite
+ReadWritePaths=/var/lib/blooming /etc/blooming /var/log/blooming
 LimitNOFILE=65535
 LimitNPROC=infinity
 TasksMax=infinity

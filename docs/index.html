@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ferrite — Lightweight game server management</title>
-<meta name="description" content="Ferrite is a lightweight, Rust-powered game server control panel with universal Pterodactyl egg compatibility and a daemon that idles under 50 MB.">
+<title>Blooming — Lightweight game server management</title>
+<meta name="description" content="Blooming is a lightweight, Rust-powered game server control panel with universal Pterodactyl egg compatibility and a daemon that idles under 50 MB.">
 <link rel="stylesheet" href="assets/style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 </head>
 <body data-page="index">
 <header class="site-header">
-  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <a class="brand" href="index.html"><span class="brand-mark">B</span>Blooming<span class="brand-sub">docs</span></a>
   <div class="header-search">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
@@ -50,7 +50,7 @@
     <a href="installation.html#backups">Backup &amp; restore</a>
     <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
   </div>
-  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+  <div class="sidebar-footer">Blooming v1.0.0<br>MIT licensed</div>
 </aside>
 
 <main class="shell">
@@ -59,7 +59,7 @@
       <div class="eyebrow"><span class="dot"></span>v1.0.0 — Rust control plane + node daemon</div>
       <h1>Game infrastructure,<br>without the weight.</h1>
       <p class="lead">
-        Ferrite is a Pterodactyl-shaped control plane built from scratch in Rust. It manages
+        Blooming is a Pterodactyl-shaped control plane built from scratch in Rust. It manages
         Docker game servers across any number of nodes, imports your existing egg collection
         unchanged, and runs a daemon small enough to forget about.
       </p>
@@ -71,11 +71,11 @@
       <div class="hero-panel">
         <div class="hero-panel-bar">
           <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-          <span class="title">ferrite-daemon — example session</span>
+          <span class="title">blooming-daemon — example session</span>
           <span class="right">● healthy</span>
         </div>
         <div class="hero-panel-body">
-          <pre><code>$ ferrite-daemon --config /etc/ferrite/config.toml
+          <pre><code>$ blooming-daemon --config /etc/blooming/config.toml
  INFO daemon: listening on 0.0.0.0:8443 (tls)
  INFO daemon: sftp listening on 0.0.0.0:2022
  INFO system: docker 27.3.1 · cgroups v2 · 8 cores
@@ -101,7 +101,7 @@
       <div class="kpi"><div class="value">2</div><div class="label">binaries to run</div></div>
     </div>
 
-    <h2 id="what">What Ferrite is</h2>
+    <h2 id="what">What Blooming is</h2>
     <p>
       The panel owns users, permissions, nodes, allocations, eggs and the desired state of every
       server. The daemon turns that desired state into containers. Nothing is duplicated: the
@@ -119,7 +119,7 @@
 
     <h2 id="diagram">How the pieces fit</h2>
     <figure class="diagram">
-      <svg viewBox="0 0 860 330" role="img" aria-label="Diagram: browser talks to the Ferrite panel over HTTPS and WebSocket; the panel talks to the node daemon over pinned TLS; the daemon controls Docker containers.">
+      <svg viewBox="0 0 860 330" role="img" aria-label="Diagram: browser talks to the Blooming panel over HTTPS and WebSocket; the panel talks to the node daemon over pinned TLS; the daemon controls Docker containers.">
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
             <path d="M0 0 L10 5 L0 10 z" fill="#5a5a5a"/>
@@ -136,7 +136,7 @@
         <text x="44" y="196" fill="#5c5c61" font-family="monospace" font-size="10">session cookie / API key</text>
 
         <rect x="304" y="72" width="228" height="182" rx="6" fill="#0d0d0d" stroke="#333"/>
-        <text x="326" y="102" fill="#f2f2f3" font-family="monospace" font-size="13">ferrite-panel</text>
+        <text x="326" y="102" fill="#f2f2f3" font-family="monospace" font-size="13">blooming-panel</text>
         <text x="326" y="126" fill="#7d7d83" font-family="monospace" font-size="10.5">axum · sqlx · tokio</text>
         <text x="326" y="150" fill="#7d7d83" font-family="monospace" font-size="10.5">REST + WebSocket</text>
         <text x="326" y="174" fill="#7d7d83" font-family="monospace" font-size="10.5">job worker · scheduler</text>
@@ -144,7 +144,7 @@
         <text x="326" y="228" fill="#5c5c61" font-family="monospace" font-size="10">PostgreSQL · Redis</text>
 
         <rect x="640" y="46" width="196" height="120" rx="6" fill="#0d0d0d" stroke="#2a2a2a"/>
-        <text x="660" y="76" fill="#f2f2f3" font-family="monospace" font-size="13">ferrite-daemon</text>
+        <text x="660" y="76" fill="#f2f2f3" font-family="monospace" font-size="13">blooming-daemon</text>
         <text x="660" y="100" fill="#7d7d83" font-family="monospace" font-size="10.5">Docker API · TLS</text>
         <text x="660" y="118" fill="#7d7d83" font-family="monospace" font-size="10.5">cgroups v2 · SFTP</text>
         <text x="660" y="144" fill="#5c5c61" font-family="monospace" font-size="10">no database</text>
@@ -189,7 +189,7 @@ curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/
     <h2 id="compare">Compared to running Pterodactyl</h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Concern</th><th>Ferrite</th><th>Typical Pterodactyl install</th></tr></thead>
+        <thead><tr><th>Concern</th><th>Blooming</th><th>Typical Pterodactyl install</th></tr></thead>
         <tbody>
           <tr><td>Panel</td><td>One Rust binary + static frontend</td><td>PHP-FPM, Nginx, Laravel, queue worker, cron</td></tr>
           <tr><td>Node daemon</td><td>One Rust binary, no database</td><td>Go daemon with local state</td></tr>
@@ -199,10 +199,10 @@ curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/
         </tbody>
       </table>
     </div>
-    <p class="small muted">Ferrite implements the same architecture independently. It is not affiliated with Pterodactyl or its authors.</p>
+    <p class="small muted">Blooming implements the same architecture independently. It is not affiliated with Pterodactyl or its authors.</p>
 
     <footer class="site-footer">
-      <span>© 2026 Ferrite Contributors</span>
+      <span>© 2026 Blooming Contributors</span>
       <span>MIT licensed</span>
       <span class="spacer"></span>
       <a href="installation.html">Installation</a>

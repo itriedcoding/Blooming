@@ -15,7 +15,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       "/api": {
-        target: process.env.FERRITE_API_URL ?? "http://127.0.0.1:3001",
+        target: process.env.BLOOMING_API_URL ?? "http://127.0.0.1:3001",
         changeOrigin: false,
         ws: true,
       },

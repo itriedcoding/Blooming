@@ -1,4 +1,4 @@
-# Ferrite scripts
+# Blooming scripts
 
 Operational scripts for **Ubuntu 24.04 LTS** (primary target), Ubuntu 22.04 and Debian 12.
 Run them as root. Every script is idempotent unless it says otherwise, and every
@@ -9,7 +9,7 @@ file it writes containing a credential is created with mode `0600`.
 | `install-panel.sh` | Panel host: PostgreSQL, Redis, service user, binary, systemd, optional Nginx |
 | `install-daemon.sh` | Node host: Docker, TLS config, data directories, binary, systemd |
 | `upgrade.sh` | Replace panel/daemon binaries from a release (or rebuild) with rollback |
-| `backup.sh` | Dump PostgreSQL and archive `/etc/ferrite` and node backup archives |
+| `backup.sh` | Dump PostgreSQL and archive `/etc/blooming` and node backup archives |
 | `restore.sh` | Restore a backup directory (prompts before replacing the database) |
 | `healthcheck.sh` | Verify panel, database, Redis, daemon TLS/API and disk headroom |
 
@@ -35,17 +35,17 @@ sudo bash install-panel.sh --domain panel.example.com
 sudo bash install-daemon.sh \
   --panel-url https://panel.example.com \
   --node-id 8f2a3c1e-6a4d-4a1c-9f1e-2c7b5a9d0e11 \
-  --token frn_1c9d...
+  --token blm_1c9d...
 ```
 
 Both installers accept `--from-source` when run from a checkout. Without it they
-download `ferrite-panel-x86_64-unknown-linux-gnu.tar.gz` or
-`ferrite-daemon-x86_64-unknown-linux-gnu.tar.gz` from the latest GitHub release
+download `blooming-panel-x86_64-unknown-linux-gnu.tar.gz` or
+`blooming-daemon-x86_64-unknown-linux-gnu.tar.gz` from the latest GitHub release
 and fall back to building from source if no asset is available.
 
-The panel installer stores its configuration in `/etc/ferrite/panel.env` and
+The panel installer stores its configuration in `/etc/blooming/panel.env` and
 prints the bootstrap administrator password once. The daemon installer writes
-`/etc/ferrite/config.toml` and prints the TLS fingerprint that must be pinned in
+`/etc/blooming/config.toml` and prints the TLS fingerprint that must be pinned in
 the node record.
 
 ## Upgrade
@@ -63,10 +63,10 @@ the service does not become healthy. Panel migrations run automatically on boot.
 Installers prefer the archives from the latest GitHub release and only build
 from source when no asset is available. Publish both archives from **Actions →
 Release → Run workflow** with a semver version, or push a `v*` tag. The workflow
-builds `ferrite-panel-x86_64-unknown-linux-gnu.tar.gz`,
-`ferrite-daemon-x86_64-unknown-linux-gnu.tar.gz`, the docs archive and
+builds `blooming-panel-x86_64-unknown-linux-gnu.tar.gz`,
+`blooming-daemon-x86_64-unknown-linux-gnu.tar.gz`, the docs archive and
 `SHA256SUMS.txt`. Pre-releases are not used by `/releases/latest/download`;
-point `FERRITE_RELEASE_BASE` at the versioned release to test one.
+point `BLOOMING_RELEASE_BASE` at the versioned release to test one.
 
 ## Backup
 
@@ -74,11 +74,11 @@ point `FERRITE_RELEASE_BASE` at the versioned release to test one.
 sudo bash backup.sh --dest /mnt/backups --retention-days 14
 ```
 
-Creates `/mnt/backups/ferrite-<timestamp>/` with:
+Creates `/mnt/backups/blooming-<timestamp>/` with:
 
 - `database.dump` — PostgreSQL custom-format dump
-- `config.tar.gz` — `/etc/ferrite`
-- `node-backups.tar.gz` — `/var/lib/ferrite/backups`, when present
+- `config.tar.gz` — `/etc/blooming`
+- `node-backups.tar.gz` — `/var/lib/blooming/backups`, when present
 - `MANIFEST`, `SHA256SUMS`
 
 This does **not** archive server volumes. Back those up from each server's
@@ -89,8 +89,8 @@ confirmation and refuses to continue without a database URL.
 Suggested cron entry (03:30 daily):
 
 ```
-# copy scripts/ to /opt/ferrite/scripts first
-30 3 * * * root bash /opt/ferrite/scripts/backup.sh --dest /mnt/backups --retention-days 14 >> /var/log/ferrite-backup.log 2>&1
+# copy scripts/ to /opt/blooming/scripts first
+30 3 * * * root bash /opt/blooming/scripts/backup.sh --dest /mnt/backups --retention-days 14 >> /var/log/blooming-backup.log 2>&1
 ```
 
 ## Health
@@ -105,9 +105,9 @@ do not fail the check; a failed panel, database or daemon does.
 
 ## Notes
 
-- The panel binary serves the SPA from `FRONTEND_DIR` (`/opt/ferrite/frontend`).
+- The panel binary serves the SPA from `FRONTEND_DIR` (`/opt/blooming/frontend`).
 - The daemon must run on the host: it needs the Docker socket and cgroups.
 - `install-daemon.sh` never edits firewall rules. Open `8443/tcp` to the panel
   host and `2022/tcp` for SFTP administrators yourself.
-- `restore.sh` replaces the database. It leaves `/var/lib/ferrite/servers`
+- `restore.sh` replaces the database. It leaves `/var/lib/blooming/servers`
   intact so container data is not silently destroyed.

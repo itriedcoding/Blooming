@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Egg compatibility — Ferrite</title>
+<title>Egg compatibility — Blooming</title>
 <meta name="description" content="Import, run and export Pterodactyl eggs without a supported-game list. Full schema, runtime engine and round-trip guarantees.">
 <link rel="stylesheet" href="assets/style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 </head>
 <body data-page="eggs">
 <header class="site-header">
-  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <a class="brand" href="index.html"><span class="brand-mark">B</span>Blooming<span class="brand-sub">docs</span></a>
   <div class="header-search">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
@@ -48,7 +48,7 @@
     <a href="installation.html#backups">Backup &amp; restore</a>
     <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
   </div>
-  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+  <div class="sidebar-footer">Blooming v1.0.0<br>MIT licensed</div>
 </aside>
 
 <main class="shell">
@@ -57,7 +57,7 @@
     <div class="eyebrow"><span class="dot"></span>No supported-game list</div>
     <h1>Universal egg compatibility</h1>
     <p class="lead">
-      Ferrite does not ship a hardcoded catalogue of games. It implements the Pterodactyl egg
+      Blooming does not ship a hardcoded catalogue of games. It implements the Pterodactyl egg
       format as a runtime contract: import an egg JSON file and the platform can provision it.
       Minecraft, FiveM, Discord bots, Python services, databases and custom Docker workloads all
       take the same path.
@@ -88,7 +88,7 @@
       <li>declarative <strong>configuration edits</strong> applied after installation and on every boot;</li>
       <li>a <strong>file denylist</strong> that the file manager and SFTP must respect.</li>
     </ul>
-    <p>Ferrite treats all of it as untrusted input: JSON is schema-validated, no egg content is executed on the panel, and installation scripts only ever run inside a container with the server volume mounted.</p>
+    <p>Blooming treats all of it as untrusted input: JSON is schema-validated, no egg content is executed on the panel, and installation scripts only ever run inside a container with the server volume mounted.</p>
 
     <h2 id="schema">Schema reference</h2>
     <div class="table-wrap">
@@ -116,7 +116,7 @@
         </tbody>
       </table>
     </div>
-    <p>Ferrite requires <code>name</code>, <code>startup</code>, at least one Docker image and a variables array. Everything else has a safe default. Unknown top-level or nested fields are kept in the raw document and returned on export — they are never silently discarded.</p>
+    <p>Blooming requires <code>name</code>, <code>startup</code>, at least one Docker image and a variables array. Everything else has a safe default. Unknown top-level or nested fields are kept in the raw document and returned on export — they are never silently discarded.</p>
 
     <h3>Example</h3>
     <div class="code" data-lang="json"><pre><code>{
@@ -173,18 +173,18 @@
     <div class="grid cols-2">
       <div class="card"><h3>Single file</h3><p>Drop one <code>.json</code> on the import panel or pick it from disk. Validation errors are shown per field with the offending path.</p></div>
       <div class="card"><h3>Bulk files</h3><p>Drop a folder or multiple eggs. Each import is reported independently; one bad egg does not abort the batch.</p></div>
-      <div class="card"><h3>GitHub repository</h3><p>Paste a repository URL. Ferrite lists <code>.json</code> files, filters obvious non-eggs and imports the collection into a named collection.</p></div>
+      <div class="card"><h3>GitHub repository</h3><p>Paste a repository URL. Blooming lists <code>.json</code> files, filters obvious non-eggs and imports the collection into a named collection.</p></div>
       <div class="card"><h3>Raw URL</h3><p>Paste a raw GitHub URL to import one egg directly. Fetches are size-capped and never executed.</p></div>
     </div>
     <p>Import responses include the created egg, its detected category, and any warnings. Duplicate detection compares a normalized SHA-256 over name, startup, scripts and variables; a duplicate returns the existing egg ID with <code>409</code> unless the operator explicitly forces it.</p>
     <div class="callout warn">
       <div class="callout-title">Treat collections as untrusted</div>
-      <p>An egg from a public repository is a shell script written by a stranger. Ferrite validates structure and isolates execution, but it cannot make a malicious install script safe. Review the install script before provisioning a server from an unfamiliar collection.</p>
+      <p>An egg from a public repository is a shell script written by a stranger. Blooming validates structure and isolates execution, but it cannot make a malicious install script safe. Review the install script before provisioning a server from an unfamiliar collection.</p>
     </div>
 
     <h2 id="runtime">Runtime engine</h2>
     <ol class="steps">
-      <li><strong>Provision the volume</strong><p>The daemon creates <code>/var/lib/ferrite/servers/&lt;uuid&gt;</code> and writes the resolved environment to <code>.ferrite/environment.conf</code>.</p></li>
+      <li><strong>Provision the volume</strong><p>The daemon creates <code>/var/lib/blooming/servers/&lt;uuid&gt;</code> and writes the resolved environment to <code>.blooming/environment.conf</code>.</p></li>
       <li><strong>Run the installer</strong><p>An install container starts with the egg's installation image and entrypoint, the volume mounted at <code>/mnt/server</code>, a writable tmpfs for <code>/tmp</code>, the full variable environment and no host privileges. Logs stream into the server's install log and are tailed by the panel.</p></li>
       <li><strong>Apply configuration</strong><p>After a successful install, and on every boot, the daemon applies <code>config.files</code> rules against the volume.</p></li>
       <li><strong>Create the runtime container</strong><p>The selected Docker image, the startup command as <code>cmd</code>, environment variables, memory and swap limits, CPU quota, I/O weight, PID limit and one allocation per exposed port.</p></li>
@@ -268,7 +268,7 @@
       <li>every variable has a unique <code>env_variable</code> and valid rules;</li>
       <li>exported JSON contains every key from the imported document.</li>
     </ol>
-    <div class="code" data-lang="bash"><pre><code>cargo test -p ferrite-panel --test eggs_compat -- --nocapture</code></pre></div>
+    <div class="code" data-lang="bash"><pre><code>cargo test -p blooming-panel --test eggs_compat -- --nocapture</code></pre></div>
 
     <h2 id="library">Egg library</h2>
     <p>Administrators manage eggs in <strong>Admin → Egg Library</strong>:</p>
@@ -286,7 +286,7 @@
     </nav>
 
     <footer class="site-footer">
-      <span>© 2026 Ferrite Contributors</span>
+      <span>© 2026 Blooming Contributors</span>
       <span>MIT licensed</span>
       <span class="spacer"></span>
       <a href="index.html">Docs</a>

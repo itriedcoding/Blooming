@@ -378,7 +378,7 @@ export default function AccountPage() {
           <DialogHeader>
             <DialogTitle>API key created</DialogTitle>
             <DialogDescription>
-              Copy the token now. Ferrite stores only its hash and cannot show it again.
+              Copy the token now. Blooming stores only its hash and cannot show it again.
             </DialogDescription>
           </DialogHeader>
           <div className="flex items-center gap-2 rounded border border-neutral-800 bg-black/40 px-3 py-2">

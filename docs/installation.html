@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Installation — Ferrite</title>
-<meta name="description" content="Install the Ferrite panel and node daemon on Ubuntu or Debian, from binaries, source or Docker.">
+<title>Installation — Blooming</title>
+<meta name="description" content="Install the Blooming panel and node daemon on Ubuntu or Debian, from binaries, source or Docker.">
 <link rel="stylesheet" href="assets/style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 </head>
 <body data-page="installation">
 <header class="site-header">
-  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <a class="brand" href="index.html"><span class="brand-mark">B</span>Blooming<span class="brand-sub">docs</span></a>
   <div class="header-search">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
@@ -48,7 +48,7 @@
     <a href="installation.html#backups">Backup &amp; restore</a>
     <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
   </div>
-  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+  <div class="sidebar-footer">Blooming v1.0.0<br>MIT licensed</div>
 </aside>
 
 <main class="shell">
@@ -92,12 +92,12 @@
     </div>
     <div class="callout warn">
       <div class="callout-title">cgroups v2</div>
-      <p>Ferrite reads container limits from the Docker API and expects cgroups v2. Verify with <code>stat -fc %T /sys/fs/cgroup</code>; the answer must be <code>cgroup2fs</code>. Ubuntu 24.04 and Debian 12 use cgroup2fs by default; if an upgraded host still uses cgroup v1, add <code>systemd.unified_cgroup_hierarchy=1</code> to the kernel command line and reboot.</p>
+      <p>Blooming reads container limits from the Docker API and expects cgroups v2. Verify with <code>stat -fc %T /sys/fs/cgroup</code>; the answer must be <code>cgroup2fs</code>. Ubuntu 24.04 and Debian 12 use cgroup2fs by default; if an upgraded host still uses cgroup v1, add <code>systemd.unified_cgroup_hierarchy=1</code> to the kernel command line and reboot.</p>
     </div>
 
     <h2 id="panel">Panel installation</h2>
     <p><strong>Ubuntu 24.04 LTS:</strong> the distribution packages PostgreSQL 16 and Redis 7, which the installer provisions and enables. It also installs Nginx 1.24 when <code>--domain</code> is used, and adds Node.js 22 from NodeSource when it has to compile the frontend.</p>
-    <p>The installer prepares PostgreSQL and Redis, creates a system user, writes <code>/etc/ferrite/panel.env</code>, installs the binary, enables the systemd unit and applies migrations on first start.</p>
+    <p>The installer prepares PostgreSQL and Redis, creates a system user, writes <code>/etc/blooming/panel.env</code>, installs the binary, enables the systemd unit and applies migrations on first start.</p>
     <p class="small muted">When no release asset is published, the installer builds from source automatically. Allow 2 GB RAM or swap for that build; it takes a few minutes.</p>
     <ol class="steps">
       <li><strong>Run the installer as root</strong>
@@ -107,12 +107,12 @@ sudo bash install-panel.sh --domain panel.example.com</code></pre></div>
         <p class="small muted">Omit <code>--domain</code> to bind the panel to <code>127.0.0.1:3000</code> for a first test; reach it through an SSH tunnel. Use <code>--from-source</code> to compile on the host.</p>
       </li>
       <li><strong>Record the generated credentials</strong>
-        <p>The installer writes the database password and a bootstrap administrator to <code>/etc/ferrite/panel.env</code> with mode <code>0600</code>, and prints the administrator password once. Rotate it from the panel afterwards.</p>
+        <p>The installer writes the database password and a bootstrap administrator to <code>/etc/blooming/panel.env</code> with mode <code>0600</code>, and prints the administrator password once. Rotate it from the panel afterwards.</p>
       </li>
       <li><strong>Verify the service</strong>
-        <div class="code" data-lang="bash"><pre><code>systemctl status ferrite-panel --no-pager
+        <div class="code" data-lang="bash"><pre><code>systemctl status blooming-panel --no-pager
 curl -fsS http://127.0.0.1:3000/api/health
-journalctl -u ferrite-panel -n 50 --no-pager</code></pre></div>
+journalctl -u blooming-panel -n 50 --no-pager</code></pre></div>
       </li>
       <li><strong>Sign in and create a node</strong>
         <p>Open the panel, sign in as the bootstrap administrator, then go to <strong>Admin → Nodes → Create node</strong>. The node detail page shows the exact install command, including the node UUID and one-time daemon token.</p>
@@ -124,11 +124,11 @@ journalctl -u ferrite-panel -n 50 --no-pager</code></pre></div>
       <table>
         <thead><tr><th>Path</th><th>Purpose</th></tr></thead>
         <tbody>
-          <tr><td><code>/usr/local/bin/ferrite-panel</code></td><td>Binary</td></tr>
-          <tr><td><code>/etc/ferrite/panel.env</code></td><td>Environment (mode 0600)</td></tr>
-          <tr><td><code>/opt/ferrite/frontend</code></td><td>Compiled frontend served by the panel</td></tr>
-          <tr><td><code>/var/lib/ferrite</code></td><td>Service state and writable paths</td></tr>
-          <tr><td><code>/etc/systemd/system/ferrite-panel.service</code></td><td>systemd unit</td></tr>
+          <tr><td><code>/usr/local/bin/blooming-panel</code></td><td>Binary</td></tr>
+          <tr><td><code>/etc/blooming/panel.env</code></td><td>Environment (mode 0600)</td></tr>
+          <tr><td><code>/opt/blooming/frontend</code></td><td>Compiled frontend served by the panel</td></tr>
+          <tr><td><code>/var/lib/blooming</code></td><td>Service state and writable paths</td></tr>
+          <tr><td><code>/etc/systemd/system/blooming-panel.service</code></td><td>systemd unit</td></tr>
         </tbody>
       </table>
     </div>
@@ -145,11 +145,11 @@ docker version --format '{{.Server.Version}}'</code></pre></div>
 sudo bash install-daemon.sh \
   --panel-url https://panel.example.com \
   --node-id 8f2a3c1e-6a4d-4a1c-9f1e-2c7b5a9d0e11 \
-  --token frn_1c9d... \
-  --data-dir /var/lib/ferrite
+  --token blm_1c9d... \
+  --data-dir /var/lib/blooming
 
 # The installer prints the TLS fingerprint. Paste it into the node
-# settings so ferrite-panel can pin the certificate.
+# settings so blooming-panel can pin the certificate.
 openssl s_client -connect 127.0.0.1:8443 &lt;/dev/null 2&gt;/dev/null \
   | openssl x509 -noout -fingerprint -sha256</code></pre></div>
     <p>The daemon creates a self-signed certificate on first boot if none exists, listens on <code>0.0.0.0:8443</code> and starts the SFTP endpoint on <code>0.0.0.0:2022</code>. Open both ports to the panel and your administrators; do not expose 8443 to the public internet beyond the panel host.</p>
@@ -170,8 +170,8 @@ sudo apt-get install -y docker.io docker-compose-v2 git curl openssl
 sudo systemctl enable --now docker
 docker compose version
 
-git clone https://github.com/itriedcoding/Blooming.git ferrite
-cd ferrite
+git clone https://github.com/itriedcoding/Blooming.git blooming
+cd blooming
 
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 export APP_KEY="$(openssl rand -base64 32)"
@@ -222,7 +222,7 @@ docker compose -f deploy/docker-compose.yml logs -f panel</code></pre></div>
         }
     }
 }</code></pre></div>
-    <p>The complete example configs live in <code>deploy/nginx/ferrite.conf</code> and <code>deploy/caddy/Caddyfile</code>.</p>
+    <p>The complete example configs live in <code>deploy/nginx/blooming.conf</code> and <code>deploy/caddy/Caddyfile</code>.</p>
 
     <h2 id="from-source">Building from source</h2>
     <p>Rust 1.82+ and Node.js 20+ are required; Node.js 22 is recommended. <strong>Ubuntu 24.04 ships Node.js 18</strong>, so add NodeSource before building. The workspace builds two binaries.</p>
@@ -239,19 +239,19 @@ source "$HOME/.cargo/env"
 node --version   # v22.x
 cargo --version  # 1.82+</code></pre></div>
     <p>Then clone and build:</p>
-    <div class="code" data-lang="bash"><pre><code>git clone https://github.com/itriedcoding/Blooming.git ferrite
-cd ferrite
+    <div class="code" data-lang="bash"><pre><code>git clone https://github.com/itriedcoding/Blooming.git blooming
+cd blooming
 
 # frontend
 npm --prefix panel/frontend ci
 npm --prefix panel/frontend run build
 
 # binaries
-cargo build --release -p ferrite-panel -p ferrite-daemon
+cargo build --release -p blooming-panel -p blooming-daemon
 
-install -m 0755 target/release/ferrite-panel /usr/local/bin/
-install -m 0755 target/release/ferrite-daemon /usr/local/bin/</code></pre></div>
-    <p>For development, run <code>DATABASE_URL=… cargo run -p ferrite-panel</code> and <code>npm --prefix panel/frontend run dev</code>. The panel applies migrations automatically at startup.</p>
+install -m 0755 target/release/blooming-panel /usr/local/bin/
+install -m 0755 target/release/blooming-daemon /usr/local/bin/</code></pre></div>
+    <p>For development, run <code>DATABASE_URL=… cargo run -p blooming-panel</code> and <code>npm --prefix panel/frontend run dev</code>. The panel applies migrations automatically at startup.</p>
 
     <h2 id="upgrades">Upgrades</h2>
     <div class="code" data-lang="bash"><pre><code># panel host
@@ -262,19 +262,19 @@ sudo bash scripts/upgrade.sh --daemon</code></pre></div>
     <p>The upgrade script replaces the binary, restarts the unit and waits for the health endpoint. Database migrations are applied by the panel on boot and are additive; take a backup first if the release notes call out a schema change.</p>
 
     <h2 id="backups">Backups and restore</h2>
-    <p>Two different things need backing up: the panel database and configuration, and node server volumes. <code>scripts/backup.sh</code> dumps the database and exports <code>/etc/ferrite</code> and node backup archives into a timestamped directory.</p>
+    <p>Two different things need backing up: the panel database and configuration, and node server volumes. <code>scripts/backup.sh</code> dumps the database and exports <code>/etc/blooming</code> and node backup archives into a timestamped directory.</p>
     <div class="code" data-lang="bash"><pre><code>sudo bash scripts/backup.sh --dest /mnt/backups
-ls /mnt/backups/ferrite-2026-12-07T12-00-00
+ls /mnt/backups/blooming-2026-12-07T12-00-00
 
 # restore onto a fresh host
-sudo bash scripts/restore.sh /mnt/backups/ferrite-2026-12-07T12-00-00</code></pre></div>
-    <p>Individual server backups are created from the server's Backup page and stored under <code>/var/lib/ferrite/backups/&lt;server-uuid&gt;/</code> on the node. Download them from the panel or copy them with SFTP.</p>
+sudo bash scripts/restore.sh /mnt/backups/blooming-2026-12-07T12-00-00</code></pre></div>
+    <p>Individual server backups are created from the server's Backup page and stored under <code>/var/lib/blooming/backups/&lt;server-uuid&gt;/</code> on the node. Download them from the panel or copy them with SFTP.</p>
 
     <h2 id="troubleshooting">Troubleshooting</h2>
     <h3>The panel starts but shows a database error</h3>
     <p>Confirm the connection string and that PostgreSQL is listening. The schema uses PostgreSQL's built-in <code>gen_random_uuid()</code> (PostgreSQL 13+), so no extensions are required; the database user must own the database so migrations can run.</p>
-    <div class="code" data-lang="bash"><pre><code>journalctl -u ferrite-panel -n 100 --no-pager
-sudo -u postgres psql -d ferrite -c "select count(*) from users;"</code></pre></div>
+    <div class="code" data-lang="bash"><pre><code>journalctl -u blooming-panel -n 100 --no-pager
+sudo -u postgres psql -d blooming -c "select count(*) from users;"</code></pre></div>
 
     <h3>The source build stops on Node.js 18</h3>
     <p>Ubuntu 24.04's <code>nodejs</code> package is version 18, below the required 20. Install Node.js 22 from NodeSource and rerun the build:</p>
@@ -294,7 +294,7 @@ docker compose version</code></pre></div>
     <ul>
       <li><code>curl -k https://&lt;node&gt;:8443/api/system</code> should answer with the daemon token; a 401 means the token does not match.</li>
       <li>If the panel reports a certificate mismatch, refresh the fingerprint on the node record from <code>openssl s_client</code>.</li>
-      <li>Check <code>journalctl -u ferrite-daemon</code> for Docker socket permission errors. The daemon runs as root by design.</li>
+      <li>Check <code>journalctl -u blooming-daemon</code> for Docker socket permission errors. The daemon runs as root by design.</li>
     </ul>
 
     <h3>Console connects but stays empty</h3>
@@ -312,7 +312,7 @@ docker compose version</code></pre></div>
     </nav>
 
     <footer class="site-footer">
-      <span>© 2026 Ferrite Contributors</span>
+      <span>© 2026 Blooming Contributors</span>
       <span>MIT licensed</span>
       <span class="spacer"></span>
       <a href="index.html">Docs</a>

@@ -64,7 +64,7 @@ export default function ConsolePage() {
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(containerRef.current);
-    terminal.writeln("\x1b[38;5;240mFerrite console\x1b[0m");
+    terminal.writeln("\x1b[38;5;240mBlooming console\x1b[0m");
     terminal.writeln("\x1b[38;5;240mConnecting to node stream…\x1b[0m");
     terminalRef.current = terminal;
     fitRef.current = fit;

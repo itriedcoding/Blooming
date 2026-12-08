@@ -1,4 +1,4 @@
-# Ferrite documentation site
+# Blooming documentation site
 
 Static HTML, one hand-written stylesheet and ~130 lines of vanilla JavaScript.
 There is no build step, no CDN and no external font request. Every page works
@@ -38,7 +38,7 @@ Copy the contents of this directory behind any static host. Example Nginx server
 server {
     listen 443 ssl http2;
     server_name docs.example.com;
-    root /var/www/ferrite-docs;
+    root /var/www/blooming-docs;
     index index.html;
 
     location / {

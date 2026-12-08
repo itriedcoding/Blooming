@@ -84,7 +84,7 @@ export default function LoginPage() {
         </div>
 
         <div className="relative flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-neutral-700">
-          <span>Ferrite Panel 1.0</span>
+          <span>Blooming Panel 1.0</span>
           <a href="/docs/" className="transition-colors hover:text-neutral-400">
             Documentation
           </a>
@@ -105,7 +105,7 @@ export default function LoginPage() {
               <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-md border border-neutral-800 bg-neutral-900">
                 <Lock className="h-4 w-4 text-neutral-400" />
               </div>
-              <h2 className="text-[20px] font-medium tracking-tight text-neutral-100">Sign in to Ferrite</h2>
+              <h2 className="text-[20px] font-medium tracking-tight text-neutral-100">Sign in to Blooming</h2>
               <p className="mt-1 text-[12.5px] text-neutral-500">
                 Use your panel account to access your servers.
               </p>
@@ -154,7 +154,7 @@ export default function LoginPage() {
         </div>
 
         <div className="border-t border-neutral-900 px-6 py-4 text-[10px] text-neutral-700">
-          Ferrite is self-hosted software. Contact your administrator if you cannot sign in.
+          Blooming is self-hosted software. Contact your administrator if you cannot sign in.
         </div>
       </div>
     </div>

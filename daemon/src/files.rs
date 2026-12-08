@@ -95,8 +95,8 @@ pub fn resolve(root: &Path, requested: &str) -> FileResult<PathBuf> {
         match component {
             Component::Normal(part) => {
                 let part = part.to_string_lossy();
-                if part == ".ferrite" {
-                    return Err(FileError::Denied(".ferrite".into()));
+                if part == ".blooming" {
+                    return Err(FileError::Denied(".blooming".into()));
                 }
                 clean.push(part.as_ref());
             }
@@ -172,7 +172,7 @@ pub fn list(root: &Path, requested: &str) -> FileResult<Vec<FileEntry>> {
     for item in fs::read_dir(&dir)? {
         let item = item?;
         let name = item.file_name().to_string_lossy().to_string();
-        if name == ".ferrite" {
+        if name == ".blooming" {
             continue;
         }
         let metadata = item.metadata()?;
@@ -701,7 +701,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(resolve(dir.path(), "../etc/passwd").is_err());
         assert!(resolve(dir.path(), "/../../etc/passwd").is_err());
-        assert!(resolve(dir.path(), ".ferrite/config.json").is_err());
+        assert!(resolve(dir.path(), ".blooming/config.json").is_err());
         std::fs::create_dir_all(dir.path().join("world")).unwrap();
         assert!(resolve(dir.path(), "world/level.dat").is_ok());
     }

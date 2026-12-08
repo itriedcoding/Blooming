@@ -1,4 +1,4 @@
-# Ferrite panel stack. The node daemon is installed on the host, never in a
+# Blooming panel stack. The node daemon is installed on the host, never in a
 # container: it needs Docker and must not share the host socket.
 #
 #   export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
@@ -7,37 +7,37 @@
 #   export APP_URL="https://panel.example.com"
 #   docker compose -f deploy/docker-compose.yml up -d --build
 
-name: ferrite
+name: blooming
 
 services:
   database:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ferrite
-      POSTGRES_USER: ferrite
+      POSTGRES_DB: blooming
+      POSTGRES_USER: blooming
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD before starting}
     volumes:
-      - ferrite-db:/var/lib/postgresql/data
+      - blooming-db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ferrite -d ferrite"]
+      test: ["CMD-SHELL", "pg_isready -U blooming -d blooming"]
       interval: 5s
       timeout: 5s
       retries: 20
-    networks: [ferrite]
+    networks: [blooming]
 
   cache:
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
     volumes:
-      - ferrite-cache:/data
+      - blooming-cache:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 20
-    networks: [ferrite]
+    networks: [blooming]
 
   panel:
     build:
@@ -52,7 +52,7 @@ services:
     environment:
       APP_URL: ${APP_URL:-http://localhost:3000}
       APP_KEY: ${APP_KEY:?set APP_KEY before starting}
-      DATABASE_URL: postgres://ferrite:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD before starting}@database:5432/ferrite
+      DATABASE_URL: postgres://blooming:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD before starting}@database:5432/blooming
       REDIS_URL: redis://cache:6379
       BIND_ADDR: 0.0.0.0:3000
       FRONTEND_DIR: /app/frontend
@@ -60,7 +60,7 @@ services:
       BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?set BOOTSTRAP_ADMIN_PASSWORD before starting}
       TRUST_PROXY: "true"
-      RUST_LOG: ${RUST_LOG:-ferrite_panel=info,tower_http=warn}
+      RUST_LOG: ${RUST_LOG:-blooming_panel=info,tower_http=warn}
     ports:
       - "${PANEL_PORT:-3000}:3000"
     healthcheck:
@@ -69,12 +69,12 @@ services:
       timeout: 3s
       retries: 12
       start_period: 20s
-    networks: [ferrite]
+    networks: [blooming]
 
 volumes:
-  ferrite-db:
-  ferrite-cache:
+  blooming-db:
+  blooming-cache:
 
 networks:
-  ferrite:
+  blooming:
     driver: bridge

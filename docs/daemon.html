@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Daemon — Ferrite</title>
-<meta name="description" content="Ferrite daemon: configuration, TLS pinning, endpoints, SFTP, container isolation and resource usage.">
+<title>Daemon — Blooming</title>
+<meta name="description" content="Blooming daemon: configuration, TLS pinning, endpoints, SFTP, container isolation and resource usage.">
 <link rel="stylesheet" href="assets/style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 </head>
 <body data-page="daemon">
 <header class="site-header">
-  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <a class="brand" href="index.html"><span class="brand-mark">B</span>Blooming<span class="brand-sub">docs</span></a>
   <div class="header-search">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
@@ -48,7 +48,7 @@
     <a href="installation.html#backups">Backup &amp; restore</a>
     <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
   </div>
-  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+  <div class="sidebar-footer">Blooming v1.0.0<br>MIT licensed</div>
 </aside>
 
 <main class="shell">
@@ -57,26 +57,26 @@
     <div class="eyebrow"><span class="dot"></span>One binary, one socket, no database</div>
     <h1>The node daemon</h1>
     <p class="lead">
-      <code>ferrite-daemon</code> runs containers, streams console output, serves files and
+      <code>blooming-daemon</code> runs containers, streams console output, serves files and
       backups, runs installations and exposes SFTP. It holds no persistent metadata and can be
       restarted or replaced without losing server state.
     </p>
 
     <h2 id="config">Configuration</h2>
-    <p>Default path: <code>/etc/ferrite/config.toml</code>. The installer writes it with mode <code>0600</code>; it contains the node token.</p>
+    <p>Default path: <code>/etc/blooming/config.toml</code>. The installer writes it with mode <code>0600</code>; it contains the node token.</p>
     <div class="code" data-lang="toml"><pre><code>uuid = "8f2a3c1e-6a4d-4a1c-9f1e-2c7b5a9d0e11"
-token = "frn_1c9d4e8a7b6c5d4e3f2a1b0c9d8e7f6a"
+token = "blm_1c9d4e8a7b6c5d4e3f2a1b0c9d8e7f6a"
 panel_url = "https://panel.example.com"
 bind = "0.0.0.0:8443"
-data_dir = "/var/lib/ferrite"
+data_dir = "/var/lib/blooming"
 docker_socket = "/var/run/docker.sock"
 
-tls_cert = "/etc/ferrite/tls/cert.pem"
-tls_key  = "/etc/ferrite/tls/key.pem"
+tls_cert = "/etc/blooming/tls/cert.pem"
+tls_key  = "/etc/blooming/tls/key.pem"
 
 sftp_enabled = true
 sftp_bind = "0.0.0.0:2022"
-backup_dir = "/var/lib/ferrite/backups"</code></pre></div>
+backup_dir = "/var/lib/blooming/backups"</code></pre></div>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Key</th><th>Default</th><th>Purpose</th></tr></thead>
@@ -85,7 +85,7 @@ backup_dir = "/var/lib/ferrite/backups"</code></pre></div>
           <tr><td><code>token</code></td><td>required</td><td>Daemon token. The panel stores a hash plus an encrypted copy.</td></tr>
           <tr><td><code>panel_url</code></td><td>required</td><td>Base URL used for status, install and backup callbacks.</td></tr>
           <tr><td><code>bind</code></td><td><code>0.0.0.0:8443</code></td><td>HTTPS listener for the API and WebSockets.</td></tr>
-          <tr><td><code>data_dir</code></td><td><code>/var/lib/ferrite</code></td><td>Server volumes under <code>servers/</code>, installation logs under <code>install/</code>.</td></tr>
+          <tr><td><code>data_dir</code></td><td><code>/var/lib/blooming</code></td><td>Server volumes under <code>servers/</code>, installation logs under <code>install/</code>.</td></tr>
           <tr><td><code>backup_dir</code></td><td><code>{data_dir}/backups</code></td><td>Backup archives, one directory per server.</td></tr>
           <tr><td><code>docker_socket</code></td><td><code>/var/run/docker.sock</code></td><td>Local Docker Engine endpoint. Never expose it.</td></tr>
           <tr><td><code>tls_cert</code>, <code>tls_key</code></td><td>generated</td><td>If missing on boot, a self-signed certificate is generated and written with <code>0600</code>.</td></tr>
@@ -94,7 +94,7 @@ backup_dir = "/var/lib/ferrite/backups"</code></pre></div>
         </tbody>
       </table>
     </div>
-    <p>Run with an explicit config: <code>ferrite-daemon --config /etc/ferrite/config.toml</code>. Logs go to stderr and therefore to journald under systemd.</p>
+    <p>Run with an explicit config: <code>blooming-daemon --config /etc/blooming/config.toml</code>. Logs go to stderr and therefore to journald under systemd.</p>
 
     <h2 id="tls">TLS and pinning</h2>
     <p>The daemon terminates TLS itself. On first boot without configured certificates it generates a self-signed certificate valid for the host's FQDN and the node UUID, prints the SHA-256 fingerprint and stores both files with owner-only permissions.</p>
@@ -103,7 +103,7 @@ openssl s_client -connect 127.0.0.1:8443 &lt;/dev/null 2&gt;/dev/null \
   | openssl x509 -noout -fingerprint -sha256
 
 # verify from the panel host
-curl --cacert /etc/ferrite/tls/cert.pem https://node-01:8443/api/system \
+curl --cacert /etc/blooming/tls/cert.pem https://node-01:8443/api/system \
   -H "Authorization: Bearer $TOKEN"</code></pre></div>
     <p>With <code>verify_tls</code> enabled on the node record, the panel compares the presented certificate's SHA-256 fingerprint before sending credentials. A mismatch fails the connection immediately. Rotating certificates requires updating the fingerprint in the panel.</p>
 
@@ -160,25 +160,25 @@ curl --cacert /etc/ferrite/tls/cert.pem https://node-01:8443/api/system \
       <li>Installation runs only while a server is being provisioned.</li>
       <li>Backups stream to disk while hashing; archives are never held in memory.</li>
     </ul>
-    <div class="code" data-lang="bash"><pre><code>ps -o pid,rss,cmd -C ferrite-daemon
-journalctl -u ferrite-daemon --since "1 hour ago" | grep -E "WARN|ERROR"</code></pre></div>
+    <div class="code" data-lang="bash"><pre><code>ps -o pid,rss,cmd -C blooming-daemon
+journalctl -u blooming-daemon --since "1 hour ago" | grep -E "WARN|ERROR"</code></pre></div>
 
     <h2 id="operations">Operations</h2>
     <h3>Restarting safely</h3>
     <p>Containers are Docker-managed and keep running when the daemon restarts. After startup the panel re-syncs every server on the node; no data is lost.</p>
-    <div class="code" data-lang="bash"><pre><code>systemctl restart ferrite-daemon
-systemctl status ferrite-daemon --no-pager
-journalctl -u ferrite-daemon -n 100 --no-pager</code></pre></div>
+    <div class="code" data-lang="bash"><pre><code>systemctl restart blooming-daemon
+systemctl status blooming-daemon --no-pager
+journalctl -u blooming-daemon -n 100 --no-pager</code></pre></div>
 
     <h3>Removing a node</h3>
     <p>Transfer or delete every server on the node before deleting it in the panel. Then stop the service and remove the data directory:</p>
-    <div class="code" data-lang="bash"><pre><code>systemctl disable --now ferrite-daemon
-rm -rf /var/lib/ferrite /etc/ferrite
-rm -f /usr/local/bin/ferrite-daemon /etc/systemd/system/ferrite-daemon.service
+    <div class="code" data-lang="bash"><pre><code>systemctl disable --now blooming-daemon
+rm -rf /var/lib/blooming /etc/blooming
+rm -f /usr/local/bin/blooming-daemon /etc/systemd/system/blooming-daemon.service
 systemctl daemon-reload</code></pre></div>
 
     <h3>Certificate rotation</h3>
-    <p>Stop the daemon, remove <code>/etc/ferrite/tls/cert.pem</code> and <code>key.pem</code>, start it again, then copy the new fingerprint into the node record. Containers are unaffected.</p>
+    <p>Stop the daemon, remove <code>/etc/blooming/tls/cert.pem</code> and <code>key.pem</code>, start it again, then copy the new fingerprint into the node record. Containers are unaffected.</p>
 
     <nav class="pager">
       <a href="eggs.html"><span class="dir">Previous</span><span class="name">Egg compatibility</span></a>
@@ -186,7 +186,7 @@ systemctl daemon-reload</code></pre></div>
     </nav>
 
     <footer class="site-footer">
-      <span>© 2026 Ferrite Contributors</span>
+      <span>© 2026 Blooming Contributors</span>
       <span>MIT licensed</span>
       <span class="spacer"></span>
       <a href="index.html">Docs</a>

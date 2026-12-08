@@ -286,7 +286,7 @@ fn longname(name: &str, attrs: &FileAttributes) -> String {
         "-rw-r--r--"
     };
     format!(
-        "{kind}    1 ferrite ferrite {:>12} {}",
+        "{kind}    1 blooming blooming {:>12} {}",
         attrs.size.unwrap_or(0),
         name
     )
@@ -455,7 +455,7 @@ impl Handler for SftpFs {
         for item in std::fs::read_dir(&target)? {
             let item = item?;
             let name = item.file_name().to_string_lossy().to_string();
-            if name == ".ferrite" {
+            if name == ".blooming" {
                 continue;
             }
             let item_path = item.path();

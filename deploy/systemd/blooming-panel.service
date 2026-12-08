@@ -1,5 +1,5 @@
 [Unit]
-Description=Ferrite Panel
+Description=Blooming Panel
 Documentation=https://github.com/itriedcoding/Blooming
 After=network-online.target postgresql.service redis-server.service
 Wants=network-online.target
@@ -7,11 +7,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=ferrite
-Group=ferrite
-WorkingDirectory=/var/lib/ferrite
-EnvironmentFile=/etc/ferrite/panel.env
-ExecStart=/usr/local/bin/ferrite-panel
+User=blooming
+Group=blooming
+WorkingDirectory=/var/lib/blooming
+EnvironmentFile=/etc/blooming/panel.env
+ExecStart=/usr/local/bin/blooming-panel
 Restart=always
 RestartSec=2
 TimeoutStopSec=20
@@ -31,7 +31,7 @@ RestrictNamespaces=true
 RestrictRealtime=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
-ReadWritePaths=/var/lib/ferrite
+ReadWritePaths=/var/lib/blooming
 UMask=0077
 LimitNOFILE=65535
 

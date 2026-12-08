@@ -55,7 +55,7 @@ pub fn router(state: AppState) -> Router {
             get(|| async {
                 (
                     [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-                    "Ferrite Panel API is running. Build the frontend or set FRONTEND_DIR.\n",
+                    "Blooming Panel API is running. Build the frontend or set FRONTEND_DIR.\n",
                 )
             }),
         );

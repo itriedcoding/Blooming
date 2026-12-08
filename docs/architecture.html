@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Architecture — Ferrite</title>
-<meta name="description" content="How Ferrite separates desired state in the panel from container lifecycle in the Rust daemon.">
+<title>Architecture — Blooming</title>
+<meta name="description" content="How Blooming separates desired state in the panel from container lifecycle in the Rust daemon.">
 <link rel="stylesheet" href="assets/style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 </head>
 <body data-page="architecture">
 <header class="site-header">
-  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <a class="brand" href="index.html"><span class="brand-mark">B</span>Blooming<span class="brand-sub">docs</span></a>
   <div class="header-search">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
@@ -48,7 +48,7 @@
     <a href="installation.html#backups">Backup &amp; restore</a>
     <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
   </div>
-  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+  <div class="sidebar-footer">Blooming v1.0.0<br>MIT licensed</div>
 </aside>
 
 <main class="shell">
@@ -63,7 +63,7 @@
     </p>
 
     <figure class="diagram">
-      <svg viewBox="0 0 860 300" role="img" aria-label="Ferrite component diagram">
+      <svg viewBox="0 0 860 300" role="img" aria-label="Blooming component diagram">
         <defs>
           <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
             <path d="M0 0 L10 5 L0 10 z" fill="#5a5a5a"/>
@@ -77,7 +77,7 @@
         <text x="36" y="196" fill="#5c5c61" font-family="monospace" font-size="9.5">or API token</text>
 
         <rect x="278" y="52" width="230" height="196" rx="6" fill="#0d0d0d" stroke="#343434"/>
-        <text x="298" y="80" fill="#f2f2f3" font-family="monospace" font-size="13">ferrite-panel :3000</text>
+        <text x="298" y="80" fill="#f2f2f3" font-family="monospace" font-size="13">blooming-panel :3000</text>
         <text x="298" y="104" fill="#8b8b90" font-family="monospace" font-size="10">REST · WebSocket · SPA</text>
         <text x="298" y="122" fill="#8b8b90" font-family="monospace" font-size="10">RBAC · sessions · API keys</text>
         <text x="298" y="140" fill="#8b8b90" font-family="monospace" font-size="10">egg parser · desired state</text>
@@ -87,7 +87,7 @@
         <text x="298" y="230" fill="#4f4f54" font-family="monospace" font-size="9">migrations applied on boot</text>
 
         <rect x="614" y="44" width="226" height="126" rx="6" fill="#0d0d0d" stroke="#2a2a2a"/>
-        <text x="634" y="72" fill="#f2f2f3" font-family="monospace" font-size="13">ferrite-daemon :8443</text>
+        <text x="634" y="72" fill="#f2f2f3" font-family="monospace" font-size="13">blooming-daemon :8443</text>
         <text x="634" y="96" fill="#8b8b90" font-family="monospace" font-size="10">Docker Engine API</text>
         <text x="634" y="114" fill="#8b8b90" font-family="monospace" font-size="10">files · backups · SFTP :2022</text>
         <text x="634" y="132" fill="#8b8b90" font-family="monospace" font-size="10">install + config engine</text>
@@ -149,7 +149,7 @@ jobs, audit_logs, settings</code></pre></div>
       <li>Deleting a node with servers is restricted; servers must be transferred or deleted first.</li>
       <li>Deleting an egg with servers is restricted; the egg cannot orphan a running deployment.</li>
     </ul>
-    <p>Every egg keeps its original JSON in <code>raw</code> and a normalized <code>content_hash</code>. Imports compare hashes to detect duplicate eggs, and exports are generated from <code>raw</code>, so fields Ferrite does not model still round-trip. See <a href="eggs.html">egg compatibility</a>.</p>
+    <p>Every egg keeps its original JSON in <code>raw</code> and a normalized <code>content_hash</code>. Imports compare hashes to detect duplicate eggs, and exports are generated from <code>raw</code>, so fields Blooming does not model still round-trip. See <a href="eggs.html">egg compatibility</a>.</p>
 
     <h2 id="contract">Panel and daemon contract</h2>
     <p>All daemon routes live under <code>/api</code> and require <code>Authorization: Bearer &lt;node-token&gt;</code>. The panel publishes a <code>ServerConfig</code> with image, startup command, environment, limits, allocations and the runtime portion of the egg. The daemon replies with container state and reports install and backup results to <code>/api/remote/*</code> on the panel.</p>
@@ -192,8 +192,8 @@ jobs, audit_logs, settings</code></pre></div>
       <table>
         <thead><tr><th>Component</th><th>Idle target</th><th>Mechanism</th></tr></thead>
         <tbody>
-          <tr><td><code>ferrite-panel</code></td><td>&lt; 60 MB RSS</td><td>Single process, pooled PostgreSQL, no ORM, 8 MiB JSON body cap</td></tr>
-          <tr><td><code>ferrite-daemon</code></td><td>&lt; 50 MB RSS</td><td>No background task per idle server; streams opened on demand and ref-counted</td></tr>
+          <tr><td><code>blooming-panel</code></td><td>&lt; 60 MB RSS</td><td>Single process, pooled PostgreSQL, no ORM, 8 MiB JSON body cap</td></tr>
+          <tr><td><code>blooming-daemon</code></td><td>&lt; 50 MB RSS</td><td>No background task per idle server; streams opened on demand and ref-counted</td></tr>
           <tr><td>Frontend</td><td>&lt; 450 KB gzip initial</td><td>Route-level code splitting, no component framework runtime</td></tr>
           <tr><td>Dashboard refresh</td><td>1 request / 3 s</td><td>Per-node aggregation cached in Redis, not per-server polling</td></tr>
         </tbody>
@@ -215,7 +215,7 @@ jobs, audit_logs, settings</code></pre></div>
     </nav>
 
     <footer class="site-footer">
-      <span>© 2026 Ferrite Contributors</span>
+      <span>© 2026 Blooming Contributors</span>
       <span>MIT licensed</span>
       <span class="spacer"></span>
       <a href="index.html">Docs</a>

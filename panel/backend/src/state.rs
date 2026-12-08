@@ -33,7 +33,7 @@ impl AppState {
         let http = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(5))
             .timeout(std::time::Duration::from_secs(30))
-            .user_agent(format!("ferrite-panel/{}", env!("CARGO_PKG_VERSION")))
+            .user_agent(format!("blooming-panel/{}", env!("CARGO_PKG_VERSION")))
             .build()
             .expect("unable to build HTTP client");
 
@@ -58,7 +58,7 @@ impl AppState {
             .connect_timeout(std::time::Duration::from_secs(5))
             .timeout(std::time::Duration::from_secs(120))
             .danger_accept_invalid_certs(!node.verify_tls)
-            .user_agent(format!("ferrite-panel/{}", env!("CARGO_PKG_VERSION")))
+            .user_agent(format!("blooming-panel/{}", env!("CARGO_PKG_VERSION")))
             .build()
             .unwrap_or_else(|_| self.http.clone());
         self.node_http

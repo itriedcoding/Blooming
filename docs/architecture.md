@@ -1,6 +1,6 @@
-# Ferrite Architecture
+# Blooming Architecture
 
-Ferrite is a two-component game server control plane in the shape of Pterodactyl:
+Blooming is a two-component game server control plane in the shape of Pterodactyl:
 a central **panel** that owns users, nodes, eggs and desired state, and a
 lightweight **daemon** on every node that turns that desired state into Docker
 containers. All persistent state lives in PostgreSQL; the daemon keeps no
@@ -10,12 +10,12 @@ panel re-synchronises every server on startup and whenever a node reconnects.
 ```
                        HTTPS + WebSocket (bearer node token)
   ┌──────────────┐  ───────────────────────────────────────▶  ┌────────────────┐
-  │   Browser    │                                            │  ferrite-node  │
+  │   Browser    │                                            │  blooming-node  │
   │ React + Vite │◀── session cookie / API key + WS ──┐       │  (Rust, axum)  │
   └──────────────┘                                   │       └───────┬────────┘
                                                      │               │ Docker Engine API
                                           ┌──────────┴─────────┐     │
-                                          │   ferrite-panel    │     ▼
+                                          │   blooming-panel    │     ▼
                                           │  Rust, axum, sqlx  │  ┌──────────────┐
                                           │  PostgreSQL, Redis │  │  Containers  │
                                           └────────────────────┘  │  cgroups v2  │
@@ -141,7 +141,7 @@ A `ServerConfig` is the complete desired state:
 `POST /servers/sync` accepts `{ "servers": [ServerConfig] }` and returns
 `{ "added": [], "updated": [], "removed": [] }`. Reconciliation rules:
 
-1. New UUID → create volume, write `.ferrite/environment.conf`, create the
+1. New UUID → create volume, write `.blooming/environment.conf`, create the
    container in `created` state (not started).
 2. Existing UUID → update the volume metadata. If image, startup, environment,
    limits or allocations changed, remove and recreate the container; if it was
@@ -252,20 +252,20 @@ update the database, purge the source volume.
 
 ## Daemon configuration
 
-`/etc/ferrite/config.toml`:
+`/etc/blooming/config.toml`:
 
 ```toml
 uuid = "8f2a3c1e-..."
-token = "frn_..."
+token = "blm_..."
 panel_url = "https://panel.example.com"
 bind = "0.0.0.0:8443"
-data_dir = "/var/lib/ferrite"
+data_dir = "/var/lib/blooming"
 docker_socket = "/var/run/docker.sock"
-tls_cert = "/etc/ferrite/tls/cert.pem"
-tls_key = "/etc/ferrite/tls/key.pem"
+tls_cert = "/etc/blooming/tls/cert.pem"
+tls_key = "/etc/blooming/tls/key.pem"
 sftp_enabled = true
 sftp_bind = "0.0.0.0:2022"
-backup_dir = "/var/lib/ferrite/backups"
+backup_dir = "/var/lib/blooming/backups"
 ```
 
 If `tls_cert`/`tls_key` are absent the daemon generates a self-signed
@@ -333,8 +333,8 @@ daemon receives a flat `environment` map.
 
 | Component | Idle target | Mechanism |
 | --- | --- | --- |
-| `ferrite-panel` | < 60 MB RSS | single process, pooled DB, no ORM, 8 MiB body cap |
-| `ferrite-daemon` | < 50 MB RSS | no per-server tasks while idle, one stats task per server only while a console/stats socket is open |
+| `blooming-panel` | < 60 MB RSS | single process, pooled DB, no ORM, 8 MiB body cap |
+| `blooming-daemon` | < 50 MB RSS | no per-server tasks while idle, one stats task per server only while a console/stats socket is open |
 | Frontend bundle | < 450 KB gzip initial | route-level code splitting, no UI framework runtime |
 
 Console and stats sockets are ref-counted: the first subscriber opens the

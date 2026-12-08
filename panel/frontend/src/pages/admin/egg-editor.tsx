@@ -348,7 +348,7 @@ export default function EggEditorPage() {
                   <DialogHeader>
                     <DialogTitle>Stored egg document</DialogTitle>
                     <DialogDescription>
-                      The original Pterodactyl document preserved at import, including fields Ferrite
+                      The original Pterodactyl document preserved at import, including fields Blooming
                       does not model.
                     </DialogDescription>
                   </DialogHeader>
@@ -680,7 +680,7 @@ export default function EggEditorPage() {
           <CardHeader>
             <CardTitle>Config & scripts</CardTitle>
             <CardDescription>
-              JSON objects. Ferrite stores them as typed objects and re-encodes Pterodactyl's
+              JSON objects. Blooming stores them as typed objects and re-encodes Pterodactyl's
               string-valued <code className="text-neutral-400">config.files</code>,{" "}
               <code className="text-neutral-400">startup</code> and{" "}
               <code className="text-neutral-400">logs</code> on export.

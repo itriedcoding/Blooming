@@ -1,29 +1,29 @@
-# Ferrite daemon configuration example.
-# Install as /etc/ferrite/config.toml with mode 0600. The installer generates
+# Blooming daemon configuration example.
+# Install as /etc/blooming/config.toml with mode 0600. The installer generates
 # this file from the node UUID and token shown when the node is created.
 #
 # Replace every placeholder below. Never commit the real token.
 
 uuid = "00000000-0000-0000-0000-000000000000"
-token = "frn_replace_with_the_node_token"
+token = "blm_replace_with_the_node_token"
 panel_url = "https://panel.example.com"
 
 # HTTPS API and WebSocket listener. Keep 8443 private to the panel host.
 bind = "0.0.0.0:8443"
 
 # Server volumes ({data_dir}/servers/{uuid}) and installation logs.
-data_dir = "/var/lib/ferrite"
+data_dir = "/var/lib/blooming"
 
 # Local Docker Engine socket. Never expose this over the network.
 docker_socket = "/var/run/docker.sock"
 
 # Generated on first boot when absent. The panel pins the SHA-256 fingerprint.
-tls_cert = "/etc/ferrite/tls/cert.pem"
-tls_key = "/etc/ferrite/tls/key.pem"
+tls_cert = "/etc/blooming/tls/cert.pem"
+tls_key = "/etc/blooming/tls/key.pem"
 
 # SFTP-compatible file access. Set enabled = false to disable entirely.
 sftp_enabled = true
 sftp_bind = "0.0.0.0:2022"
 
 # Backup archives, one directory per server UUID.
-backup_dir = "/var/lib/ferrite/backups"
+backup_dir = "/var/lib/blooming/backups"

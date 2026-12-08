@@ -48,7 +48,7 @@ pub async fn start(state: &AppState, entry: &ServerEntry) -> ApiResult<()> {
     {
         Ok(lines) => {
             for line in lines {
-                entry.console.push(format!("[ferrite] {line}"));
+                entry.console.push(format!("[blooming] {line}"));
             }
         }
         Err(err) => tracing::warn!(error = %err, "config file task failed"),

@@ -14,7 +14,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::models::{ApiKey, Session, User};
 use crate::state::AppState;
 
-pub const SESSION_COOKIE: &str = "ferrite_session";
+pub const SESSION_COOKIE: &str = "blooming_session";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuthMethod {
@@ -132,7 +132,7 @@ async fn user_by_api_key(state: &AppState, token: &str) -> ApiResult<AuthedUser>
 
     let cached = state
         .cache
-        .get(&format!("ferrite:apikey:{identifier}"))
+        .get(&format!("blooming:apikey:{identifier}"))
         .await;
     let key = if let Some(json) = cached {
         serde_json::from_str::<ApiKey>(&json).ok()
@@ -150,7 +150,7 @@ async fn user_by_api_key(state: &AppState, token: &str) -> ApiResult<AuthedUser>
                 state
                     .cache
                     .set(
-                        &format!("ferrite:apikey:{identifier}"),
+                        &format!("blooming:apikey:{identifier}"),
                         json,
                         std::time::Duration::from_secs(30),
                     )

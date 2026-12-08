@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use ferrite_panel::cache::Cache;
-use ferrite_panel::config::Config;
-use ferrite_panel::helpers;
-use ferrite_panel::{jobs, nodes, routes, scheduler, seed, state::AppState};
+use blooming_panel::cache::Cache;
+use blooming_panel::config::Config;
+use blooming_panel::helpers;
+use blooming_panel::{jobs, nodes, routes, scheduler, seed, state::AppState};
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -31,7 +31,9 @@ async fn main() -> Result<()> {
             let (email, username, password) = match (args.get(2), args.get(3), args.get(4)) {
                 (Some(email), Some(username), Some(password)) => (email, username, password),
                 _ => {
-                    anyhow::bail!("usage: ferrite-panel create-admin <email> <username> <password>")
+                    anyhow::bail!(
+                        "usage: blooming-panel create-admin <email> <username> <password>"
+                    )
                 }
             };
             let email =
@@ -54,7 +56,7 @@ async fn main() -> Result<()> {
                 .get(2)
                 .map(std::path::PathBuf::from)
                 .or_else(|| {
-                    std::env::var("FERRITE_FIXTURES")
+                    std::env::var("BLOOMING_FIXTURES")
                         .ok()
                         .map(std::path::PathBuf::from)
                 })
@@ -63,7 +65,7 @@ async fn main() -> Result<()> {
             Ok(())
         }
         "version" | "--version" | "-V" => {
-            println!("ferrite-panel {}", env!("CARGO_PKG_VERSION"));
+            println!("blooming-panel {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         "help" | "--help" | "-h" => {
@@ -79,14 +81,14 @@ async fn main() -> Result<()> {
 
 fn print_help() {
     println!(
-        "Ferrite Panel {}\n\nUSAGE:\n    ferrite-panel [COMMAND]\n\nCOMMANDS:\n    serve (default)   Run migrations, bootstrap the administrator and serve the API/UI\n    migrate           Apply database migrations and exit\n    create-admin      Create or reset a root administrator: <email> <username> <password>\n    seed-demo         Load demo data from tests/fixtures/eggs (development only)\n    version           Print the version\n",
+        "Blooming Panel {}\n\nUSAGE:\n    blooming-panel [COMMAND]\n\nCOMMANDS:\n    serve (default)   Run migrations, bootstrap the administrator and serve the API/UI\n    migrate           Apply database migrations and exit\n    create-admin      Create or reset a root administrator: <email> <username> <password>\n    seed-demo         Load demo data from tests/fixtures/eggs (development only)\n    version           Print the version\n",
         env!("CARGO_PKG_VERSION")
     );
 }
 
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("ferrite_panel=info,tower_http=warn"));
+        .unwrap_or_else(|_| EnvFilter::new("blooming_panel=info,tower_http=warn"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_target(false)
@@ -142,14 +144,14 @@ async fn serve(config: Arc<Config>) -> Result<()> {
         panel = %config.app_url,
         frontend = config.frontend_dir.as_ref().map(|dir| dir.display().to_string()).unwrap_or_else(|| "not configured".into()),
         version = env!("CARGO_PKG_VERSION"),
-        "ferrite panel ready"
+        "blooming panel ready"
     );
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("http server failed")?;
-    tracing::info!("ferrite panel stopped");
+    tracing::info!("blooming panel stopped");
     Ok(())
 }
 

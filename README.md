@@ -1,8 +1,8 @@
-# Ferrite
+# Blooming
 
 **A lightweight, self-hosted game server control panel — a from-scratch Pterodactyl alternative written in Rust.**
 
-Ferrite manages Docker game servers across one or many nodes. The panel owns users, permissions, eggs, allocations and the desired state of every server; a small Rust daemon turns that state into containers. There is no PHP stack, no queue worker, no cron process and no database on the node.
+Blooming manages Docker game servers across one or many nodes. The panel owns users, permissions, eggs, allocations and the desired state of every server; a small Rust daemon turns that state into containers. There is no PHP stack, no queue worker, no cron process and no database on the node.
 
 [![CI](https://github.com/itriedcoding/Blooming/actions/workflows/ci.yml/badge.svg)](https://github.com/itriedcoding/Blooming/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
@@ -12,11 +12,11 @@ Ferrite manages Docker game servers across one or many nodes. The panel owns use
 
 **Documentation:** [itriedcoding.github.io/Blooming](https://itriedcoding.github.io/Blooming/)
 
-![Ferrite dashboard](docs/assets/screenshots/dashboard.png)
+![Blooming dashboard](docs/assets/screenshots/dashboard.png)
 
 ## Why another panel
 
-| Concern | Ferrite | Typical Pterodactyl install |
+| Concern | Blooming | Typical Pterodactyl install |
 | --- | --- | --- |
 | Panel runtime | One Rust binary + static frontend | PHP-FPM, Nginx, Laravel, queue worker, cron |
 | Node daemon | One Rust binary, no local database | Go daemon with local state |
@@ -25,7 +25,7 @@ Ferrite manages Docker game servers across one or many nodes. The panel owns use
 | Idle processes | panel + daemon | panel, PHP pool, queue worker, cron, daemon |
 | Deployment | systemd, Docker Compose, or both | multi-service installer |
 
-Ferrite implements the same architecture independently. It is not affiliated with Pterodactyl or its authors.
+Blooming implements the same architecture independently. It is not affiliated with Pterodactyl or its authors.
 
 ## Features
 
@@ -76,8 +76,8 @@ Ferrite implements the same architecture independently. It is not affiliated wit
 
 ```mermaid
 flowchart LR
-  B[Browser<br/>React + xterm.js] -- HTTPS + WebSocket --> P[ferrite-panel<br/>Axum + SQLx]
-  P -- REST + pinned TLS --> D[ferrite-daemon<br/>Docker Engine API]
+  B[Browser<br/>React + xterm.js] -- HTTPS + WebSocket --> P[blooming-panel<br/>Axum + SQLx]
+  P -- REST + pinned TLS --> D[blooming-daemon<br/>Docker Engine API]
   P --- PG[(PostgreSQL)]
   P -. optional .- R[(Redis)]
   D -- containers, cgroups v2, SFTP --> C[Game servers]
@@ -92,7 +92,7 @@ More detail: [architecture](docs/architecture.md) · [docs site](docs/index.html
 
 ## Quick start
 
-Ferrite targets **Ubuntu 24.04 LTS** (PostgreSQL 16, Redis 7, Docker 24.0.7, Nginx 1.24) and **Debian 12**; CI runs on Ubuntu 24.04. Ubuntu 22.04 is also supported by the installers.
+Blooming targets **Ubuntu 24.04 LTS** (PostgreSQL 16, Redis 7, Docker 24.0.7, Nginx 1.24) and **Debian 12**; CI runs on Ubuntu 24.04. Ubuntu 22.04 is also supported by the installers.
 
 ### Panel with Docker Compose
 
@@ -106,8 +106,8 @@ docker compose version
 ```
 
 ```bash
-git clone https://github.com/itriedcoding/Blooming.git ferrite
-cd ferrite
+git clone https://github.com/itriedcoding/Blooming.git blooming
+cd blooming
 
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 export APP_KEY="$(openssl rand -base64 32)"
@@ -130,10 +130,10 @@ curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/
 sudo bash install-daemon.sh \
   --panel-url https://panel.example.com \
   --node-id <node-uuid> \
-  --token frn_...
+  --token blm_...
 ```
 
-The installer creates `/etc/ferrite/config.toml` (mode `0600`), a self-signed TLS certificate, the SFTP endpoint on `:2022` and a systemd unit. Paste the printed SHA-256 fingerprint into the node record so the panel pins it. It installs Docker from the distribution when Docker is missing (24.0.7 on Ubuntu 24.04).
+The installer creates `/etc/blooming/config.toml` (mode `0600`), a self-signed TLS certificate, the SFTP endpoint on `:2022` and a systemd unit. Paste the printed SHA-256 fingerprint into the node record so the panel pins it. It installs Docker from the distribution when Docker is missing (24.0.7 on Ubuntu 24.04).
 
 ### Panel on a host
 
@@ -145,7 +145,7 @@ curl -fsSL https://raw.githubusercontent.com/itriedcoding/Blooming/main/scripts/
 sudo bash install-panel.sh --domain panel.example.com
 ```
 
-The installer provisions PostgreSQL and Redis, writes `/etc/ferrite/panel.env`, installs the binary and compiled frontend, enables `ferrite-panel.service` and applies migrations on first start. Re-run it after issuing a TLS certificate with Certbot.
+The installer provisions PostgreSQL and Redis, writes `/etc/blooming/panel.env`, installs the binary and compiled frontend, enables `blooming-panel.service` and applies migrations on first start. Re-run it after issuing a TLS certificate with Certbot.
 
 ### From source
 
@@ -165,15 +165,15 @@ cargo --version
 ```
 
 ```bash
-git clone https://github.com/itriedcoding/Blooming.git ferrite
-cd ferrite
+git clone https://github.com/itriedcoding/Blooming.git blooming
+cd blooming
 npm --prefix panel/frontend ci
 npm --prefix panel/frontend run build
-cargo build --release -p ferrite-panel -p ferrite-daemon
+cargo build --release -p blooming-panel -p blooming-daemon
 
 cp .env.example .env
 # edit .env: APP_URL, DATABASE_URL, APP_KEY, bootstrap admin
-cargo run -p ferrite-panel
+cargo run -p blooming-panel
 ```
 
 The panel applies migrations at startup and serves the built frontend from `FRONTEND_DIR` on the same port as the API and WebSocket.
@@ -183,16 +183,16 @@ The panel applies migrations at startup and serves the built frontend from `FRON
 For UI work or a quick look without a node:
 
 ```bash
-cargo run -p ferrite-panel -- seed-demo
+cargo run -p blooming-panel -- seed-demo
 ```
 
-It loads the nine real eggs under `tests/fixtures/eggs/`, creates a local node with allocations and three demo servers, and prints the administrator credentials (`admin` / `FerriteDemo123!` unless `DEMO_ADMIN_PASSWORD` is set). Demo data is development-only.
+It loads the nine real eggs under `tests/fixtures/eggs/`, creates a local node with allocations and three demo servers, and prints the administrator credentials (`admin` / `BloomingDemo123!` unless `DEMO_ADMIN_PASSWORD` is set). Demo data is development-only.
 
 ## Releases
 
 Publish the panel and daemon binaries from **Actions → Release → Run workflow**: enter a version such as `1.0.0` (a leading `v` is accepted) and optionally mark it as a pre-release. The workflow builds the x86_64 Linux binaries, compiled frontend, documentation archive and `SHA256SUMS.txt`, then creates the GitHub release. Pushing a `v*` tag runs the same workflow.
 
-The installers read `/releases/latest/download`; pre-releases are not returned by that URL, so test them with `FERRITE_RELEASE_BASE=https://github.com/itriedcoding/Blooming/releases/download/vX.Y.Z`.
+The installers read `/releases/latest/download`; pre-releases are not returned by that URL, so test them with `BLOOMING_RELEASE_BASE=https://github.com/itriedcoding/Blooming/releases/download/vX.Y.Z`.
 
 ## Configuration
 
@@ -214,17 +214,17 @@ The installers read `/releases/latest/download`; pre-releases are not returned b
 
 Generate a key with `openssl rand -base64 32`. Never commit `.env` or reuse the example values.
 
-### Daemon configuration (`/etc/ferrite/config.toml`)
+### Daemon configuration (`/etc/blooming/config.toml`)
 
 | Key | Default | Purpose |
 | --- | --- | --- |
 | `uuid` | — | Node UUID created by the panel. |
-| `token` | — | One-time `frn_...` node token. |
+| `token` | — | One-time `blm_...` node token. |
 | `panel_url` | — | Panel base URL for callbacks and SFTP authentication. |
 | `bind` | `0.0.0.0:8443` | HTTPS API/WebSocket listener. |
-| `data_dir` | `/var/lib/ferrite` | Server volumes and install logs. |
+| `data_dir` | `/var/lib/blooming` | Server volumes and install logs. |
 | `docker_socket` | `/var/run/docker.sock` | Local Docker Engine socket. |
-| `tls_cert` / `tls_key` | `/etc/ferrite/tls/*.pem` | Generated on first boot when absent. |
+| `tls_cert` / `tls_key` | `/etc/blooming/tls/*.pem` | Generated on first boot when absent. |
 | `sftp_enabled` | `true` | Enable the SFTP endpoint. |
 | `sftp_bind` | `0.0.0.0:2022` | SFTP listen address. |
 | `backup_dir` | `data_dir/backups` | Backup archives. |
@@ -234,7 +234,7 @@ Generate a key with `openssl rand -base64 32`. Never commit `.env` or reuse the 
 
 ## Egg compatibility
 
-Ferrite reads Pterodactyl eggs without conversion. The parser accepts both JSON objects and string-encoded `config.files` / `config.startup` / `config.logs` sections, scalar defaults, array or object docker images, variable extensions such as `field_type`, and unknown metadata.
+Blooming reads Pterodactyl eggs without conversion. The parser accepts both JSON objects and string-encoded `config.files` / `config.startup` / `config.logs` sections, scalar defaults, array or object docker images, variable extensions such as `field_type`, and unknown metadata.
 
 Placeholders resolve in startup commands and `config.files`:
 
@@ -243,7 +243,7 @@ Placeholders resolve in startup commands and `config.files`:
 - `{{server.build.memory}}`, `{{server.build.disk}}`, `{{server.build.cpu}}`.
 - `{{server.build.env.VAR}}`.
 
-Export overlays the editable typed fields on the preserved raw document, so fields Ferrite does not understand survive a round trip. The repository ships nine real eggs from `parkervcp/eggs` as fixtures and exercises them in CI.
+Export overlays the editable typed fields on the preserved raw document, so fields Blooming does not understand survive a round trip. The repository ships nine real eggs from `parkervcp/eggs` as fixtures and exercises them in CI.
 
 ## Security model
 
@@ -255,12 +255,12 @@ Export overlays the editable typed fields on the preserved raw document, so fiel
 - **Containers:** each server gets its own volume, cgroup limits, no-new-privileges and a minimal capability set; the daemon refuses paths that escape the server directory and blocks zip-slip extraction.
 - **Uploads & paths:** streamed uploads with body limits, denylist enforcement and canonicalised path checks.
 
-Ferrite has not undergone a third-party security audit. Treat the default installation as a starting point and review it for your threat model.
+Blooming has not undergone a third-party security audit. Treat the default installation as a starting point and review it for your threat model.
 
 ## Project layout
 
 ```text
-ferrite/
+blooming/
 ├── panel/backend/        Axum panel, SQLx migrations, jobs, egg engine
 ├── panel/frontend/       React + TypeScript SPA (Vite, Tailwind, Radix)
 ├── daemon/               Rust node daemon (Docker API, console, SFTP, backups)
@@ -285,7 +285,7 @@ npm --prefix panel/frontend run dev     # Vite on :3000, proxies /api to :3001
 npm --prefix panel/frontend run build   # typecheck + production build
 ```
 
-The Vite dev server expects the panel on `http://127.0.0.1:3001`; override with `FERRITE_API_URL` and set `BIND_ADDR=127.0.0.1:3001`.
+The Vite dev server expects the panel on `http://127.0.0.1:3001`; override with `BLOOMING_API_URL` and set `BIND_ADDR=127.0.0.1:3001`.
 
 Current verification status:
 
@@ -299,8 +299,8 @@ Current verification status:
 | Task | Command |
 | --- | --- |
 | Health check | `curl -fsS https://panel.example.com/api/health` |
-| Panel logs | `journalctl -u ferrite-panel -f` |
-| Daemon logs | `journalctl -u ferrite-daemon -f` |
+| Panel logs | `journalctl -u blooming-panel -f` |
+| Daemon logs | `journalctl -u blooming-daemon -f` |
 | Upgrade | `sudo bash scripts/upgrade.sh --panel` / `--daemon` |
 | Back up panel + config | `sudo bash scripts/backup.sh --dest /mnt/backups` |
 | Restore | `sudo bash scripts/restore.sh <backup-dir>` |
@@ -343,4 +343,4 @@ The site is live at **https://itriedcoding.github.io/Blooming/**, deployed from 
 
 MIT — see [LICENSE](LICENSE).
 
-Ferrite is an independent project. Pterodactyl is a trademark of its respective owners; egg files retain their original authors' licensing.
+Blooming is an independent project. Pterodactyl is a trademark of its respective owners; egg files retain their original authors' licensing.

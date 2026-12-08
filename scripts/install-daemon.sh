@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Ferrite node daemon installer for Debian and Ubuntu.
+# Blooming node daemon installer for Debian and Ubuntu.
 # Usage: sudo bash install-daemon.sh --panel-url URL --node-id UUID --token TOKEN
 set -euo pipefail
 umask 077
 
-PANEL_URL="${FERRITE_PANEL_URL:-}"
-NODE_ID="${FERRITE_NODE_UUID:-}"
-TOKEN="${FERRITE_TOKEN:-}"
-DATA_DIR="${FERRITE_DATA_DIR:-/var/lib/ferrite}"
-SFTP_PORT="${FERRITE_SFTP_PORT:-2022}"
-DAEMON_PORT="${FERRITE_DAEMON_PORT:-8443}"
+PANEL_URL="${BLOOMING_PANEL_URL:-}"
+NODE_ID="${BLOOMING_NODE_UUID:-}"
+TOKEN="${BLOOMING_TOKEN:-}"
+DATA_DIR="${BLOOMING_DATA_DIR:-/var/lib/blooming}"
+SFTP_PORT="${BLOOMING_SFTP_PORT:-2022}"
+DAEMON_PORT="${BLOOMING_DAEMON_PORT:-8443}"
 FROM_SOURCE=0
-CONFIG_FILE="/etc/ferrite/config.toml"
-REPO_RAW="${FERRITE_REPO_RAW:-https://raw.githubusercontent.com/itriedcoding/Blooming/main}"
-RELEASE_BASE="${FERRITE_RELEASE_BASE:-https://github.com/itriedcoding/Blooming/releases/latest/download}"
+CONFIG_FILE="/etc/blooming/config.toml"
+REPO_RAW="${BLOOMING_REPO_RAW:-https://raw.githubusercontent.com/itriedcoding/Blooming/main}"
+RELEASE_BASE="${BLOOMING_RELEASE_BASE:-https://github.com/itriedcoding/Blooming/releases/latest/download}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 REPO_ROOT=""
 if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/../Cargo.toml" ]]; then
@@ -26,12 +26,12 @@ die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
-Ferrite node daemon installer
+Blooming node daemon installer
 
   --panel-url <url>   Panel base URL, e.g. https://panel.example.com
   --node-id <uuid>    Node UUID from Admin -> Nodes
   --token <token>     Daemon token, shown once when the node is created
-  --data-dir <path>   Server data directory (default /var/lib/ferrite)
+  --data-dir <path>   Server data directory (default /var/lib/blooming)
   --from-source       Build from this checkout instead of a release
   --help              Show this help
 
@@ -99,21 +99,21 @@ if [[ "$CGROUP_TYPE" != "cgroup2fs" ]]; then
 fi
 
 log "Creating directories"
-install -d -m 0700 /etc/ferrite /etc/ferrite/tls
+install -d -m 0700 /etc/blooming /etc/blooming/tls
 install -d -m 0750 "$DATA_DIR" "$DATA_DIR/servers" "$DATA_DIR/backups" "$DATA_DIR/install"
-install -d -m 0750 /var/log/ferrite
+install -d -m 0750 /var/log/blooming
 
 DISPLAY_HOST="$(hostname -f 2>/dev/null || hostname)"
 cat > "$CONFIG_FILE" <<EOF
-# Ferrite daemon configuration. Contains a secret; keep mode 0600.
+# Blooming daemon configuration. Contains a secret; keep mode 0600.
 uuid = "${NODE_ID}"
 token = "${TOKEN}"
 panel_url = "${PANEL_URL}"
 bind = "0.0.0.0:${DAEMON_PORT}"
 data_dir = "${DATA_DIR}"
 docker_socket = "/var/run/docker.sock"
-tls_cert = "/etc/ferrite/tls/cert.pem"
-tls_key = "/etc/ferrite/tls/key.pem"
+tls_cert = "/etc/blooming/tls/cert.pem"
+tls_key = "/etc/blooming/tls/key.pem"
 sftp_enabled = true
 sftp_bind = "0.0.0.0:${SFTP_PORT}"
 backup_dir = "${DATA_DIR}/backups"
@@ -127,23 +127,23 @@ build_from_source() {
     curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal >/dev/null
     export PATH="/root/.cargo/bin:${PATH}"
   fi
-  log "Building ferrite-daemon (this takes a few minutes)"
-  ( cd "$REPO_ROOT" && cargo build --release -p ferrite-daemon )
-  install -m 0755 "$REPO_ROOT/target/release/ferrite-daemon" /usr/local/bin/ferrite-daemon
+  log "Building blooming-daemon (this takes a few minutes)"
+  ( cd "$REPO_ROOT" && cargo build --release -p blooming-daemon )
+  install -m 0755 "$REPO_ROOT/target/release/blooming-daemon" /usr/local/bin/blooming-daemon
 }
 
 install_from_release() {
   local tmp
   tmp="$(mktemp -d)"
   log "Downloading release binary"
-  if ! curl -fsSL "${RELEASE_BASE}/ferrite-daemon-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/daemon.tgz"; then
+  if ! curl -fsSL "${RELEASE_BASE}/blooming-daemon-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/daemon.tgz"; then
     rm -rf "$tmp"
     warn "no release asset available at ${RELEASE_BASE}"
     build_from_source
     return
   fi
   tar -xzf "$tmp/daemon.tgz" -C "$tmp"
-  install -m 0755 "$tmp/ferrite-daemon" /usr/local/bin/ferrite-daemon
+  install -m 0755 "$tmp/blooming-daemon" /usr/local/bin/blooming-daemon
   rm -rf "$tmp"
 }
 
@@ -152,23 +152,23 @@ if [[ "$FROM_SOURCE" -eq 1 ]]; then
 else
   install_from_release
 fi
-[[ -x /usr/local/bin/ferrite-daemon ]] || die "ferrite-daemon binary was not installed"
+[[ -x /usr/local/bin/blooming-daemon ]] || die "blooming-daemon binary was not installed"
 
 log "Installing systemd unit"
-if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/deploy/systemd/ferrite-daemon.service" ]]; then
-  install -m 0644 "$REPO_ROOT/deploy/systemd/ferrite-daemon.service" /etc/systemd/system/ferrite-daemon.service
+if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/deploy/systemd/blooming-daemon.service" ]]; then
+  install -m 0644 "$REPO_ROOT/deploy/systemd/blooming-daemon.service" /etc/systemd/system/blooming-daemon.service
 else
-  curl -fsSL "${RAW_BASE}/deploy/systemd/ferrite-daemon.service" -o /etc/systemd/system/ferrite-daemon.service \
-    || die "could not download the systemd unit; copy deploy/systemd/ferrite-daemon.service manually"
+  curl -fsSL "${RAW_BASE}/deploy/systemd/blooming-daemon.service" -o /etc/systemd/system/blooming-daemon.service \
+    || die "could not download the systemd unit; copy deploy/systemd/blooming-daemon.service manually"
 fi
 
 systemctl daemon-reload
-systemctl enable --now ferrite-daemon >/dev/null
+systemctl enable --now blooming-daemon >/dev/null
 
 log "Waiting for the daemon to answer on :${DAEMON_PORT}"
 READY=0
 for _ in $(seq 1 30); do
-  if [[ -f /etc/ferrite/tls/cert.pem ]]; then
+  if [[ -f /etc/blooming/tls/cert.pem ]]; then
     if echo | timeout 3 openssl s_client -connect "127.0.0.1:${DAEMON_PORT}" >/dev/null 2>&1; then
       READY=1
       break
@@ -178,9 +178,9 @@ for _ in $(seq 1 30); do
 done
 
 if [[ "$READY" -ne 1 ]]; then
-  systemctl --no-pager status ferrite-daemon || true
-  journalctl -u ferrite-daemon -n 60 --no-pager || true
-  die "ferrite-daemon did not start; inspect the log above"
+  systemctl --no-pager status blooming-daemon || true
+  journalctl -u blooming-daemon -n 60 --no-pager || true
+  die "blooming-daemon did not start; inspect the log above"
 fi
 
 FINGERPRINT="$(echo | openssl s_client -connect "127.0.0.1:${DAEMON_PORT}" 2>/dev/null \
@@ -203,8 +203,8 @@ cat <<EOF
   Paste this fingerprint into Admin -> Nodes -> this node -> TLS pinning.
   Leave it blank and disable verification only for a first trusted-network test.
 
-  Service        systemctl status ferrite-daemon
-  Logs           journalctl -u ferrite-daemon -f
+  Service        systemctl status blooming-daemon
+  Logs           journalctl -u blooming-daemon -f
 
 Firewall: allow ${DAEMON_PORT}/tcp only from the panel host, and ${SFTP_PORT}/tcp
 for administrators. Do not expose the API to the public internet. Example:

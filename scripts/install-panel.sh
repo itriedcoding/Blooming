@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Ferrite panel installer for Debian and Ubuntu.
+# Blooming panel installer for Debian and Ubuntu.
 # Usage: sudo bash install-panel.sh [--domain panel.example.com] [--port 3000] [--from-source]
 set -euo pipefail
 umask 077
 
 DOMAIN=""
-PANEL_PORT="${FERRITE_PANEL_PORT:-3000}"
+PANEL_PORT="${BLOOMING_PANEL_PORT:-3000}"
 FROM_SOURCE=0
-ADMIN_EMAIL="${FERRITE_ADMIN_EMAIL:-admin@example.com}"
-ADMIN_USER="${FERRITE_ADMIN_USERNAME:-admin}"
-ENV_FILE="/etc/ferrite/panel.env"
-FRONTEND_DIR="/opt/ferrite/frontend"
+ADMIN_EMAIL="${BLOOMING_ADMIN_EMAIL:-admin@example.com}"
+ADMIN_USER="${BLOOMING_ADMIN_USERNAME:-admin}"
+ENV_FILE="/etc/blooming/panel.env"
+FRONTEND_DIR="/opt/blooming/frontend"
 PUBLIC_REPO="https://github.com/itriedcoding/Blooming"
-RAW_BASE="${FERRITE_REPO_RAW:-https://raw.githubusercontent.com/itriedcoding/Blooming/main}"
-RELEASE_BASE="${FERRITE_RELEASE_BASE:-https://github.com/itriedcoding/Blooming/releases/latest/download}"
+RAW_BASE="${BLOOMING_REPO_RAW:-https://raw.githubusercontent.com/itriedcoding/Blooming/main}"
+RELEASE_BASE="${BLOOMING_RELEASE_BASE:-https://github.com/itriedcoding/Blooming/releases/latest/download}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 REPO_ROOT=""
 if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/../Cargo.toml" ]]; then
@@ -26,15 +26,15 @@ die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
-Ferrite panel installer
+Blooming panel installer
 
   --domain <host>   Configure Nginx for this hostname (HTTP first; run certbot after)
   --port <port>     Panel listen port behind the proxy (default 3000)
   --from-source     Build the panel and frontend from this checkout instead of a release
   --help            Show this help
 
-Environment overrides: FERRITE_ADMIN_EMAIL, FERRITE_ADMIN_USERNAME,
-FERRITE_PANEL_PORT, FERRITE_VERSION, FERRITE_RELEASE_BASE.
+Environment overrides: BLOOMING_ADMIN_EMAIL, BLOOMING_ADMIN_USERNAME,
+BLOOMING_PANEL_PORT, BLOOMING_VERSION, BLOOMING_RELEASE_BASE.
 EOF
 }
 
@@ -67,12 +67,12 @@ systemctl enable --now postgresql >/dev/null 2>&1 || warn "could not start postg
 systemctl enable --now redis-server >/dev/null 2>&1 || warn "could not start redis-server"
 
 log "Creating service account and directories"
-if ! id ferrite >/dev/null 2>&1; then
-  useradd --system --home-dir /var/lib/ferrite --shell /usr/sbin/nologin ferrite
+if ! id blooming >/dev/null 2>&1; then
+  useradd --system --home-dir /var/lib/blooming --shell /usr/sbin/nologin blooming
 fi
-install -d -o ferrite -g ferrite -m 0750 /var/lib/ferrite
-install -d -o ferrite -g ferrite -m 0755 /opt/ferrite "$FRONTEND_DIR"
-install -d -m 0750 /etc/ferrite
+install -d -o blooming -g blooming -m 0750 /var/lib/blooming
+install -d -o blooming -g blooming -m 0755 /opt/blooming "$FRONTEND_DIR"
+install -d -m 0750 /etc/blooming
 
 env_value() {
   [[ -f "$ENV_FILE" ]] || return 0
@@ -84,12 +84,12 @@ DB_PASS=""
 if [[ -z "$EXISTING_URL" ]]; then
   log "Provisioning PostgreSQL database"
   DB_PASS="$(openssl rand -hex 24)"
-  sudo -u postgres psql -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_roles WHERE rolname='ferrite'" | grep -q 1 \
-    || sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE ferrite LOGIN PASSWORD '${DB_PASS}'" >/dev/null
-  sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER ROLE ferrite WITH PASSWORD '${DB_PASS}'" >/dev/null
-  sudo -u postgres psql -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_database WHERE datname='ferrite'" | grep -q 1 \
-    || sudo -u postgres createdb -O ferrite ferrite
-  DATABASE_URL="postgres://ferrite:${DB_PASS}@127.0.0.1:5432/ferrite"
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_roles WHERE rolname='blooming'" | grep -q 1 \
+    || sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE blooming LOGIN PASSWORD '${DB_PASS}'" >/dev/null
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER ROLE blooming WITH PASSWORD '${DB_PASS}'" >/dev/null
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_database WHERE datname='blooming'" | grep -q 1 \
+    || sudo -u postgres createdb -O blooming blooming
+  DATABASE_URL="postgres://blooming:${DB_PASS}@127.0.0.1:5432/blooming"
 else
   DATABASE_URL="$EXISTING_URL"
   log "Reusing existing database configuration"
@@ -132,7 +132,7 @@ BOOTSTRAP_ADMIN_USERNAME="${ADMIN_USER}"
 BOOTSTRAP_ADMIN_PASSWORD="${ADMIN_PASSWORD}"
 SESSION_LIFETIME_HOURS="720"
 TRUST_PROXY="$([[ -n "$DOMAIN" ]] && echo true || echo false)"
-RUST_LOG="ferrite_panel=info,tower_http=warn"
+RUST_LOG="blooming_panel=info,tower_http=warn"
 EOF
 chmod 0600 "$ENV_FILE"
 
@@ -159,11 +159,11 @@ build_from_source() {
   fi
   [[ "$node_major" -ge 20 ]] || die "Node.js 20+ is required to build the frontend (found ${node_major})"
   command -v npm >/dev/null || die "npm is required to build the frontend"
-  ( cd "$REPO_ROOT" && cargo build --release -p ferrite-panel )
-  install -m 0755 "$REPO_ROOT/target/release/ferrite-panel" /usr/local/bin/ferrite-panel
+  ( cd "$REPO_ROOT" && cargo build --release -p blooming-panel )
+  install -m 0755 "$REPO_ROOT/target/release/blooming-panel" /usr/local/bin/blooming-panel
   ( cd "$REPO_ROOT" && npm --prefix panel/frontend ci && npm --prefix panel/frontend run build )
   rm -rf "$FRONTEND_DIR"
-  install -d -o ferrite -g ferrite -m 0755 "$FRONTEND_DIR"
+  install -d -o blooming -g blooming -m 0755 "$FRONTEND_DIR"
   cp -a "$REPO_ROOT/panel/frontend/dist/." "$FRONTEND_DIR/"
 }
 
@@ -171,7 +171,7 @@ install_from_release() {
   local tmp
   tmp="$(mktemp -d)"
   log "Downloading release binary"
-  if ! curl -fsSL "${RELEASE_BASE}/ferrite-panel-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/panel.tgz"; then
+  if ! curl -fsSL "${RELEASE_BASE}/blooming-panel-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/panel.tgz"; then
     rm -rf "$tmp"
     warn "no release asset available at ${RELEASE_BASE}"
     FROM_SOURCE=1
@@ -179,10 +179,10 @@ install_from_release() {
     return
   fi
   tar -xzf "$tmp/panel.tgz" -C "$tmp"
-  install -m 0755 "$tmp/ferrite-panel" /usr/local/bin/ferrite-panel
+  install -m 0755 "$tmp/blooming-panel" /usr/local/bin/blooming-panel
   if [[ -d "$tmp/frontend" ]]; then
     rm -rf "$FRONTEND_DIR"
-    install -d -o ferrite -g ferrite -m 0755 "$FRONTEND_DIR"
+    install -d -o blooming -g blooming -m 0755 "$FRONTEND_DIR"
     cp -a "$tmp/frontend/." "$FRONTEND_DIR/"
   else
     warn "release archive has no frontend directory; the panel will start without a UI"
@@ -195,15 +195,15 @@ if [[ "$FROM_SOURCE" -eq 1 ]]; then
 else
   install_from_release
 fi
-[[ -x /usr/local/bin/ferrite-panel ]] || die "ferrite-panel binary was not installed"
-chown -R ferrite:ferrite /opt/ferrite "$FRONTEND_DIR"
+[[ -x /usr/local/bin/blooming-panel ]] || die "blooming-panel binary was not installed"
+chown -R blooming:blooming /opt/blooming "$FRONTEND_DIR"
 
 log "Installing systemd unit"
-if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/deploy/systemd/ferrite-panel.service" ]]; then
-  install -m 0644 "$REPO_ROOT/deploy/systemd/ferrite-panel.service" /etc/systemd/system/ferrite-panel.service
+if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/deploy/systemd/blooming-panel.service" ]]; then
+  install -m 0644 "$REPO_ROOT/deploy/systemd/blooming-panel.service" /etc/systemd/system/blooming-panel.service
 else
-  curl -fsSL "${RAW_BASE}/deploy/systemd/ferrite-panel.service" -o /etc/systemd/system/ferrite-panel.service \
-    || die "could not download the systemd unit; copy deploy/systemd/ferrite-panel.service manually"
+  curl -fsSL "${RAW_BASE}/deploy/systemd/blooming-panel.service" -o /etc/systemd/system/blooming-panel.service \
+    || die "could not download the systemd unit; copy deploy/systemd/blooming-panel.service manually"
 fi
 
 configure_nginx() {
@@ -212,7 +212,7 @@ configure_nginx() {
   local cert_dir="/etc/letsencrypt/live/${DOMAIN}"
   if [[ -f "${cert_dir}/fullchain.pem" && -f "${cert_dir}/privkey.pem" ]]; then
     log "Writing TLS Nginx configuration for ${DOMAIN}"
-    cat > /etc/nginx/sites-available/ferrite.conf <<EOF
+    cat > /etc/nginx/sites-available/blooming.conf <<EOF
 map \$http_upgrade \$connection_upgrade {
     default upgrade;
     ''      close;
@@ -252,7 +252,7 @@ server {
 EOF
   else
     log "Writing HTTP Nginx configuration for ${DOMAIN} (run certbot for TLS)"
-    cat > /etc/nginx/sites-available/ferrite.conf <<EOF
+    cat > /etc/nginx/sites-available/blooming.conf <<EOF
 server {
     listen 80;
     listen [::]:80;
@@ -275,7 +275,7 @@ server {
 }
 EOF
   fi
-  ln -sfn /etc/nginx/sites-available/ferrite.conf /etc/nginx/sites-enabled/ferrite.conf
+  ln -sfn /etc/nginx/sites-available/blooming.conf /etc/nginx/sites-enabled/blooming.conf
   rm -f /etc/nginx/sites-enabled/default
   nginx -t >/dev/null || die "nginx configuration test failed"
   systemctl enable --now nginx >/dev/null
@@ -287,9 +287,9 @@ if [[ -n "$DOMAIN" ]]; then
   configure_nginx
 fi
 
-log "Starting ferrite-panel"
+log "Starting blooming-panel"
 systemctl daemon-reload
-systemctl enable --now ferrite-panel >/dev/null
+systemctl enable --now blooming-panel >/dev/null
 
 HEALTH_URL="http://127.0.0.1:${PANEL_PORT}/api/health"
 READY=0
@@ -303,9 +303,9 @@ for _ in $(seq 1 40); do
 done
 
 if [[ "$READY" -ne 1 ]]; then
-  systemctl --no-pager status ferrite-panel || true
-  journalctl -u ferrite-panel -n 40 --no-pager || true
-  die "ferrite-panel did not become healthy; inspect the log above"
+  systemctl --no-pager status blooming-panel || true
+  journalctl -u blooming-panel -n 40 --no-pager || true
+  die "blooming-panel did not become healthy; inspect the log above"
 fi
 
 echo
@@ -328,8 +328,8 @@ else
 fi
 cat <<EOF
 
-  Service      systemctl status ferrite-panel
-  Logs         journalctl -u ferrite-panel -f
+  Service      systemctl status blooming-panel
+  Logs         journalctl -u blooming-panel -f
   Config       ${ENV_FILE}
 
 Next steps:

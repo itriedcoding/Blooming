@@ -118,7 +118,7 @@ fn default_backup_limit() -> i64 {
 
 impl ServerConfig {
     pub fn container_name(&self) -> String {
-        format!("ferrite-{}", self.uuid_short)
+        format!("blooming-{}", self.uuid_short)
     }
 
     pub fn primary_port(&self) -> u16 {
@@ -181,7 +181,7 @@ impl ServerConfig {
 }
 
 /// Per-server in-memory state. Reconstructed from the panel and from
-/// `{data_dir}/servers/{uuid}/.ferrite/config.json` on boot.
+/// `{data_dir}/servers/{uuid}/.blooming/config.json` on boot.
 pub struct ServerEntry {
     pub config: std::sync::RwLock<ServerConfig>,
     pub starting: AtomicBool,
@@ -253,7 +253,7 @@ impl ServerStore {
         let mut map = HashMap::new();
         if let Ok(entries) = std::fs::read_dir(&root) {
             for entry in entries.flatten() {
-                let path = entry.path().join(".ferrite/config.json");
+                let path = entry.path().join(".blooming/config.json");
                 let Ok(raw) = std::fs::read(&path) else {
                     continue;
                 };
@@ -307,11 +307,11 @@ impl ServerStore {
     /// Returns the entry and whether it was newly created.
     pub fn upsert(&self, config: ServerConfig) -> (Arc<ServerEntry>, bool) {
         let dir = self.root.join(&config.uuid);
-        if let Err(err) = std::fs::create_dir_all(dir.join(".ferrite")) {
+        if let Err(err) = std::fs::create_dir_all(dir.join(".blooming")) {
             tracing::error!(uuid = %config.uuid, error = %err, "unable to create server directory");
         }
         let persisted = serde_json::to_vec_pretty(&config).unwrap_or_default();
-        let path = dir.join(".ferrite/config.json");
+        let path = dir.join(".blooming/config.json");
         if let Err(err) = std::fs::write(&path, persisted) {
             tracing::error!(path = %path.display(), error = %err, "unable to persist server config");
         }

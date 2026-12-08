@@ -6,32 +6,32 @@ use anyhow::Context;
 use axum_server::tls_rustls::RustlsConfig;
 use tracing_subscriber::EnvFilter;
 
-use ferrite_daemon::config::Config;
-use ferrite_daemon::panel::PanelReporter;
-use ferrite_daemon::state::{AppState, ServerStore};
-use ferrite_daemon::{docker, routes, sftp};
+use blooming_daemon::config::Config;
+use blooming_daemon::panel::PanelReporter;
+use blooming_daemon::state::{AppState, ServerStore};
+use blooming_daemon::{docker, routes, sftp};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     if std::env::args().any(|arg| arg == "--version" || arg == "-V") {
-        println!("ferrite-daemon {}", env!("CARGO_PKG_VERSION"));
+        println!("blooming-daemon {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
 
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| EnvFilter::new("ferrite_daemon=info,tower_http=warn")),
+                .unwrap_or_else(|_| EnvFilter::new("blooming_daemon=info,tower_http=warn")),
         )
         .with_target(false)
         .init();
 
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
-        "starting ferrite daemon"
+        "starting blooming daemon"
     );
 
-    let config = Arc::new(Config::load().context("unable to load /etc/ferrite/config.toml")?);
+    let config = Arc::new(Config::load().context("unable to load /etc/blooming/config.toml")?);
     config.ensure_directories()?;
     ensure_tls(&config)?;
 

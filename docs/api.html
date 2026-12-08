@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>API reference — Ferrite</title>
-<meta name="description" content="Ferrite REST API: authentication, client, admin and daemon endpoints, errors, rate limits and WebSockets.">
+<title>API reference — Blooming</title>
+<meta name="description" content="Blooming REST API: authentication, client, admin and daemon endpoints, errors, rate limits and WebSockets.">
 <link rel="stylesheet" href="assets/style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a' stroke='%23333'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23fff' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 </head>
 <body data-page="api">
 <header class="site-header">
-  <a class="brand" href="index.html"><span class="brand-mark">F</span>Ferrite<span class="brand-sub">docs</span></a>
+  <a class="brand" href="index.html"><span class="brand-mark">B</span>Blooming<span class="brand-sub">docs</span></a>
   <div class="header-search">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input type="search" data-docs-search placeholder="Search documentation" aria-label="Search documentation">
@@ -48,7 +48,7 @@
     <a href="installation.html#backups">Backup &amp; restore</a>
     <a href="https://github.com/itriedcoding/Blooming" rel="noopener">Source code</a>
   </div>
-  <div class="sidebar-footer">Ferrite v1.0.0<br>MIT licensed</div>
+  <div class="sidebar-footer">Blooming v1.0.0<br>MIT licensed</div>
 </aside>
 
 <main class="shell">
@@ -206,7 +206,7 @@
     </div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/command</span><span class="endpoint-desc">send a console command</span></div><div class="endpoint-body"><p>Body: <code>{ "command": "say Server restarting in 5 minutes" }</code>. Requires <code>control.console</code>.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/console</span><span class="endpoint-desc">WebSocket</span></div><div class="endpoint-body">
-      <p>Upgrade to WebSocket. Browsers authenticate with the <code>ferrite_session</code> cookie; non-browser clients may pass <code>?token=&lt;api-key&gt;</code>. The panel validates server access, then proxies the node socket. Frames:</p>
+      <p>Upgrade to WebSocket. Browsers authenticate with the <code>blooming_session</code> cookie; non-browser clients may pass <code>?token=&lt;api-key&gt;</code>. The panel validates server access, then proxies the node socket. Frames:</p>
       <div class="code" data-lang="json"><pre><code>{ "event": "console", "data": "[12:00:00] Done (1.2s)!" }
 { "event": "status", "data": "running" }
 { "event": "stats", "data": { "cpu_percent": 3.1, "memory_bytes": 734003200 } }
@@ -280,8 +280,8 @@
       <p>Body: <code>{ "name", "description", "location", "fqdn", "scheme", "port", "memory_mb", "disk_mb", "cpu_cores", "verify_tls" }</code>. The response contains the daemon token exactly once, plus the install command:</p>
       <div class="code" data-lang="json"><pre><code>{
   "node": { "id": "…", "name": "node-01", "…": "…" },
-  "token": "frn_1c9d4e8a7b…",
-  "install_command": "sudo bash install-daemon.sh --panel-url https://panel.example.com --node-id … --token frn_…"
+  "token": "blm_1c9d4e8a7b…",
+  "install_command": "sudo bash install-daemon.sh --panel-url https://panel.example.com --node-id … --token blm_…"
 }</code></pre></div>
       <p>Only a hash and an encrypted copy are stored. Rotate with <code>POST /api/admin/nodes/{id}/token</code>.</p>
     </div></div>
@@ -397,7 +397,7 @@
     </nav>
 
     <footer class="site-footer">
-      <span>© 2026 Ferrite Contributors</span>
+      <span>© 2026 Blooming Contributors</span>
       <span>MIT licensed</span>
       <span class="spacer"></span>
       <a href="index.html">Docs</a>

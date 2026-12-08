@@ -5,7 +5,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::json;
 
-/// API error with the Ferrite error envelope:
+/// API error with the Blooming error envelope:
 /// `{"errors":[{"code":"NotFound","status":"404","detail":"..."}]}`
 #[derive(Debug)]
 pub struct ApiError {

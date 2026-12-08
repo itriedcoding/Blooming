@@ -113,7 +113,7 @@ async fn install_status(
     };
 
     let combined = match message {
-        Some(message) => format!("{log}\n[ferrite] {message}"),
+        Some(message) => format!("{log}\n[blooming] {message}"),
         None => log,
     };
 
@@ -287,7 +287,7 @@ fn basic_credentials(headers: &HeaderMap) -> Option<(String, String)> {
 }
 
 fn node_token(headers: &HeaderMap) -> Option<String> {
-    if let Some(value) = headers.get("x-ferrite-node").and_then(|v| v.to_str().ok()) {
+    if let Some(value) = headers.get("x-blooming-node").and_then(|v| v.to_str().ok()) {
         if !value.trim().is_empty() {
             return Some(value.trim().to_string());
         }

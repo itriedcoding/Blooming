@@ -122,7 +122,7 @@ async fn fail(state: &AppState, job: &Job, err: &ApiError) {
                         &state.db,
                         server_id,
                         &format!(
-                            "\n[ferrite] attempt {} failed: {}\n",
+                            "\n[blooming] attempt {} failed: {}\n",
                             job.attempts, err.detail
                         ),
                     )
@@ -135,7 +135,10 @@ async fn fail(state: &AppState, job: &Job, err: &ApiError) {
                          where uuid = $1",
                     )
                     .bind(server_id)
-                    .bind(format!("\n[ferrite] installation failed: {}\n", err.detail))
+                    .bind(format!(
+                        "\n[blooming] installation failed: {}\n",
+                        err.detail
+                    ))
                     .bind(INSTALL_LOG_LIMIT)
                     .execute(&state.db)
                     .await;

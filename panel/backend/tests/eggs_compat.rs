@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use blooming_panel::eggs::{self, RenderContext};
+use blooming_panel::models::Egg;
 use chrono::Utc;
-use ferrite_panel::eggs::{self, RenderContext};
-use ferrite_panel::models::Egg;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -119,14 +119,14 @@ fn normalises_string_encoded_config() {
 fn export_round_trips_without_losing_fields() {
     for (file, mut document) in fixtures() {
         if let Some(object) = document.as_object_mut() {
-            object.insert("x-ferrite-unknown".into(), json!({ "nested": [1, 2, 3] }));
+            object.insert("x-blooming-unknown".into(), json!({ "nested": [1, 2, 3] }));
         }
         let parsed = eggs::parse(document).expect("parse");
         let egg = egg_model(&parsed);
         let exported = eggs::export_document(&egg);
 
         assert_eq!(
-            exported["x-ferrite-unknown"],
+            exported["x-blooming-unknown"],
             json!({ "nested": [1, 2, 3] }),
             "{file}: unknown top-level field was dropped"
         );

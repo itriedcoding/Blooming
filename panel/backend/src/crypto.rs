@@ -59,7 +59,7 @@ impl Encryptor {
         // Domain separate the node token key from the app key.
         let mut hasher = Sha256::new();
         hasher.update(master_key);
-        hasher.update(b"ferrite.node-token.v1");
+        hasher.update(b"blooming.node-token.v1");
         let key = hasher.finalize();
         Self {
             cipher: ChaCha20Poly1305::new(&key),
@@ -106,7 +106,7 @@ pub fn new_api_key() -> (String, String, String) {
 }
 
 pub fn new_node_token() -> String {
-    format!("frn_{}", random_hex(32))
+    format!("blm_{}", random_hex(32))
 }
 
 #[cfg(test)]
@@ -123,7 +123,7 @@ mod tests {
     #[test]
     fn encrypts_round_trip() {
         let encryptor = Encryptor::new(&[7u8; 32]);
-        let token = "frn_abcdef012345";
+        let token = "blm_abcdef012345";
         let encrypted = encryptor.encrypt(token).unwrap();
         assert_ne!(encrypted, token);
         assert_eq!(encryptor.decrypt(&encrypted).unwrap(), token);

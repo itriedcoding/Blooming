@@ -35,8 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clear();
       queryClient.clear();
     };
-    window.addEventListener("ferrite:unauthorized", handler);
-    return () => window.removeEventListener("ferrite:unauthorized", handler);
+    window.addEventListener("blooming:unauthorized", handler);
+    return () => window.removeEventListener("blooming:unauthorized", handler);
   }, [clear, queryClient]);
 
   return <>{children}</>;
@@ -47,7 +47,10 @@ export function RequireAuth() {
   const location = useLocation();
   const query = useMe();
 
-  if (!user && query.isLoading) return <Splash />;
+  // Wait for both the query and the store effect: query.data alone is not
+  // enough because AuthProvider writes the session in an effect, and a hard
+  // load must not flash through /login before that effect runs.
+  if (!user && (query.isLoading || query.data)) return <Splash />;
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
@@ -56,7 +59,13 @@ export function RequireAuth() {
 
 export function RequireAdmin() {
   const permissions = useAuthStore((state) => state.permissions);
-  if (!permissions.admin) return <Navigate to="/" replace />;
+  const query = useMe();
+  // On a hard load the session query resolves before the store effect runs;
+  // wait for it instead of bouncing every /admin deep link to the dashboard.
+  if (query.isLoading) return <Splash />;
+  if (!permissions.admin && !query.data?.permissions.admin) {
+    return <Navigate to="/" replace />;
+  }
   return <Outlet />;
 }
 
@@ -65,7 +74,7 @@ export function Splash() {
     <div className="flex min-h-screen items-center justify-center bg-[#08080a]">
       <div className="flex items-center gap-3 text-sm text-neutral-500">
         <span className="h-4 w-4 animate-spin rounded-full border border-neutral-700 border-t-white" />
-        Loading Ferrite
+        Loading Blooming
       </div>
     </div>
   );

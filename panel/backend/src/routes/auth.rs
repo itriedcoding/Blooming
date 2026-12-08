@@ -45,7 +45,7 @@ pub struct LoginRequest {
 fn dummy_hash() -> &'static str {
     static HASH: OnceLock<String> = OnceLock::new();
     HASH.get_or_init(|| {
-        crate::crypto::hash_password_blocking("ferrite-timing-equaliser")
+        crate::crypto::hash_password_blocking("blooming-timing-equaliser")
             .unwrap_or_else(|_| "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$Zm9vYmFy".into())
     })
 }
@@ -186,7 +186,7 @@ async fn me(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Json<s
     let maintenance = setting_bool(&state, "maintenance_mode").await;
     let panel_name = setting_string(&state, "panel_name")
         .await
-        .unwrap_or_else(|| "Ferrite".into());
+        .unwrap_or_else(|| "Blooming".into());
 
     Ok(Json(json!({
         "data": {

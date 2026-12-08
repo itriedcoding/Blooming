@@ -77,7 +77,7 @@ jobs:
           cache-dependency-path: panel/frontend/package-lock.json
 
       - name: Build binaries
-        run: cargo build --release --locked -p ferrite-panel -p ferrite-daemon
+        run: cargo build --release --locked -p blooming-panel -p blooming-daemon
 
       - name: Build frontend
         run: |
@@ -91,19 +91,19 @@ jobs:
           rm -rf dist
           mkdir -p dist/panel dist/daemon dist/docs
 
-          install -m 0755 target/release/ferrite-panel dist/panel/
+          install -m 0755 target/release/blooming-panel dist/panel/
           cp -a panel/frontend/dist dist/panel/frontend
-          tar -czf "dist/ferrite-panel-${TARGET}.tar.gz" -C dist/panel .
+          tar -czf "dist/blooming-panel-${TARGET}.tar.gz" -C dist/panel .
 
-          install -m 0755 target/release/ferrite-daemon dist/daemon/
-          tar -czf "dist/ferrite-daemon-${TARGET}.tar.gz" -C dist/daemon .
+          install -m 0755 target/release/blooming-daemon dist/daemon/
+          tar -czf "dist/blooming-daemon-${TARGET}.tar.gz" -C dist/daemon .
 
           cp -a docs/. dist/docs/
-          tar -czf "dist/ferrite-docs.tar.gz" -C dist/docs .
+          tar -czf "dist/blooming-docs.tar.gz" -C dist/docs .
 
           ( cd dist && sha256sum ./*.tar.gz > SHA256SUMS.txt )
-          tar -tzf "dist/ferrite-panel-${TARGET}.tar.gz" | grep -qx "./ferrite-panel"
-          tar -tzf "dist/ferrite-daemon-${TARGET}.tar.gz" | grep -qx "./ferrite-daemon"
+          tar -tzf "dist/blooming-panel-${TARGET}.tar.gz" | grep -qx "./blooming-panel"
+          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -qx "./blooming-daemon"
           cat dist/SHA256SUMS.txt
 
       - name: Upload workflow artifact
@@ -117,12 +117,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag }}
-          name: Ferrite ${{ steps.release.outputs.version }}
+          name: Blooming ${{ steps.release.outputs.version }}
           prerelease: ${{ steps.release.outputs.prerelease }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            dist/ferrite-panel-x86_64-unknown-linux-gnu.tar.gz
-            dist/ferrite-daemon-x86_64-unknown-linux-gnu.tar.gz
-            dist/ferrite-docs.tar.gz
+            dist/blooming-panel-x86_64-unknown-linux-gnu.tar.gz
+            dist/blooming-daemon-x86_64-unknown-linux-gnu.tar.gz
+            dist/blooming-docs.tar.gz
             dist/SHA256SUMS.txt

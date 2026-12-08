@@ -67,7 +67,7 @@ async function request<R>(path: string, options: RequestOptions = {}): Promise<R
       path !== "/auth/me" &&
       !path.startsWith("/auth/login")
     ) {
-      window.dispatchEvent(new Event("ferrite:unauthorized"));
+      window.dispatchEvent(new Event("blooming:unauthorized"));
     }
     throw new ApiError(
       errors?.[0]?.detail ?? `Request failed with status ${response.status}`,

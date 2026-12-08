@@ -391,7 +391,7 @@ pub async fn sync_node(state: &AppState, node: &Node) -> ApiResult<Value> {
 /// Node-wide statistics, cached briefly so a dashboard refresh with several
 /// users does not multiply daemon calls.
 pub async fn node_stats(state: &AppState, node: &Node) -> ApiResult<Value> {
-    let key = format!("ferrite:stats:{}", node.id);
+    let key = format!("blooming:stats:{}", node.id);
     if let Some(cached) = state.cache.get(&key).await {
         if let Ok(value) = serde_json::from_str::<Value>(&cached) {
             return Ok(value);

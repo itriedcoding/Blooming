@@ -14,9 +14,9 @@ use sha2::{Digest, Sha256};
 
 use crate::state::{ServerConfig, MIB};
 
-pub const MANAGED_LABEL: &str = "ferrite.managed";
-pub const SERVER_LABEL: &str = "ferrite.server";
-pub const SPEC_LABEL: &str = "ferrite.spec";
+pub const MANAGED_LABEL: &str = "blooming.managed";
+pub const SERVER_LABEL: &str = "blooming.server";
+pub const SPEC_LABEL: &str = "blooming.spec";
 
 pub fn connect(socket: &str) -> Result<Docker> {
     Docker::connect_with_unix(socket, 120, bollard::API_DEFAULT_VERSION)

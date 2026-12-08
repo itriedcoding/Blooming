@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Back up the Ferrite panel database, configuration and node backup archives.
-# Usage: sudo bash backup.sh [--dest /var/backups/ferrite] [--retention-days 14]
+# Back up the Blooming panel database, configuration and node backup archives.
+# Usage: sudo bash backup.sh [--dest /var/backups/blooming] [--retention-days 14]
 set -euo pipefail
 umask 077
 
-DEST="${FERRITE_BACKUP_DIR:-/var/backups/ferrite}"
-RETENTION_DAYS="${FERRITE_BACKUP_RETENTION_DAYS:-14}"
-ENV_FILE="/etc/ferrite/panel.env"
+DEST="${BLOOMING_BACKUP_DIR:-/var/backups/blooming}"
+RETENTION_DAYS="${BLOOMING_BACKUP_RETENTION_DAYS:-14}"
+ENV_FILE="/etc/blooming/panel.env"
 STAMP="$(date -u +%Y-%m-%dT%H-%M-%SZ)"
 OUT=""
 
@@ -19,7 +19,7 @@ while [[ $# -gt 0 ]]; do
     --dest) DEST="${2:?--dest requires a path}"; shift 2 ;;
     --retention-days) RETENTION_DAYS="${2:?--retention-days requires a number}"; shift 2 ;;
     --help|-h)
-      echo "Usage: sudo bash backup.sh [--dest /var/backups/ferrite] [--retention-days 14]"
+      echo "Usage: sudo bash backup.sh [--dest /var/backups/blooming] [--retention-days 14]"
       exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -31,7 +31,7 @@ command -v pg_dump >/dev/null 2>&1 || die "pg_dump not found; install postgresql
 
 mkdir -p "$DEST"
 chmod 0700 "$DEST"
-OUT="${DEST}/ferrite-${STAMP}"
+OUT="${DEST}/blooming-${STAMP}"
 mkdir -p "$OUT"
 
 log "Dumping PostgreSQL"
@@ -42,27 +42,27 @@ if [[ -n "${DATABASE_URL:-}" ]]; then
   pg_dump -Fc --no-owner --no-privileges "$DATABASE_URL" -f "${OUT}/database.dump"
 else
   warn "DATABASE_URL not found in ${ENV_FILE}; falling back to the local postgres superuser"
-  sudo -u postgres pg_dump -Fc ferrite -f "${OUT}/database.dump"
+  sudo -u postgres pg_dump -Fc blooming -f "${OUT}/database.dump"
 fi
 
 log "Archiving configuration"
-if [[ -d /etc/ferrite ]]; then
-  tar -czf "${OUT}/config.tar.gz" -C / etc/ferrite
+if [[ -d /etc/blooming ]]; then
+  tar -czf "${OUT}/config.tar.gz" -C / etc/blooming
 fi
 
 log "Archiving node backup archives"
-if [[ -d /var/lib/ferrite/backups ]] && [[ -n "$(ls -A /var/lib/ferrite/backups 2>/dev/null || true)" ]]; then
-  tar -czf "${OUT}/node-backups.tar.gz" -C /var/lib/ferrite backups
+if [[ -d /var/lib/blooming/backups ]] && [[ -n "$(ls -A /var/lib/blooming/backups 2>/dev/null || true)" ]]; then
+  tar -czf "${OUT}/node-backups.tar.gz" -C /var/lib/blooming backups
 else
-  warn "no node backup archives found at /var/lib/ferrite/backups"
+  warn "no node backup archives found at /var/lib/blooming/backups"
 fi
 
 {
-  echo "ferrite-backup"
+  echo "blooming-backup"
   echo "created_at=${STAMP}"
   echo "hostname=$(hostname -f 2>/dev/null || hostname)"
-  echo "panel_version=$(/usr/local/bin/ferrite-panel --version 2>/dev/null || echo unknown)"
-  echo "daemon_version=$(/usr/local/bin/ferrite-daemon --version 2>/dev/null || echo unknown)"
+  echo "panel_version=$(/usr/local/bin/blooming-panel --version 2>/dev/null || echo unknown)"
+  echo "daemon_version=$(/usr/local/bin/blooming-daemon --version 2>/dev/null || echo unknown)"
   echo "database=$(basename "${DATABASE_URL:-local}")"
 } > "${OUT}/MANIFEST"
 
@@ -70,7 +70,7 @@ fi
 chmod -R go-rwx "$OUT"
 
 log "Pruning backups older than ${RETENTION_DAYS} days"
-find "$DEST" -mindepth 1 -maxdepth 1 -type d -name 'ferrite-*' \
+find "$DEST" -mindepth 1 -maxdepth 1 -type d -name 'blooming-*' \
   -mtime "+${RETENTION_DAYS}" -print -exec rm -rf {} + 2>/dev/null || true
 
 SIZE="$(du -sh "$OUT" | awk '{print $1}')"

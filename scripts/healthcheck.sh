@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Verify a Ferrite installation. Exits non-zero if any check fails.
+# Verify a Blooming installation. Exits non-zero if any check fails.
 # Usage: bash healthcheck.sh [--panel-url http://127.0.0.1:3000] [--daemon-host 127.0.0.1]
 set -uo pipefail
 
-PANEL_URL="${FERRITE_PANEL_URL:-http://127.0.0.1:3000}"
+PANEL_URL="${BLOOMING_PANEL_URL:-http://127.0.0.1:3000}"
 DAEMON_HOST=""
 DAEMON_PORT="8443"
 CHECK_DAEMON="auto"
@@ -47,11 +47,11 @@ else
   bad "curl is not installed"
 fi
 
-if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files ferrite-panel.service >/dev/null 2>&1; then
-  if systemctl is-active --quiet ferrite-panel; then
-    ok "ferrite-panel.service is active"
+if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files blooming-panel.service >/dev/null 2>&1; then
+  if systemctl is-active --quiet blooming-panel; then
+    ok "blooming-panel.service is active"
   else
-    bad "ferrite-panel.service is not active"
+    bad "blooming-panel.service is not active"
   fi
 fi
 
@@ -76,18 +76,18 @@ fi
 
 head "Daemon"
 if [[ "$CHECK_DAEMON" == "auto" ]]; then
-  if [[ -f /etc/systemd/system/ferrite-daemon.service ]]; then CHECK_DAEMON=yes; else CHECK_DAEMON=no; fi
+  if [[ -f /etc/systemd/system/blooming-daemon.service ]]; then CHECK_DAEMON=yes; else CHECK_DAEMON=no; fi
 fi
 if [[ "$CHECK_DAEMON" == "yes" ]]; then
   if [[ -z "$DAEMON_HOST" ]]; then
-    DAEMON_HOST="$(sed -n 's/^bind = "[^"]*:\([0-9]*\)".*/127.0.0.1/p' /etc/ferrite/config.toml 2>/dev/null | head -1)"
+    DAEMON_HOST="$(sed -n 's/^bind = "[^"]*:\([0-9]*\)".*/127.0.0.1/p' /etc/blooming/config.toml 2>/dev/null | head -1)"
     DAEMON_HOST="${DAEMON_HOST:-127.0.0.1}"
   fi
   if command -v systemctl >/dev/null 2>&1; then
-    if systemctl is-active --quiet ferrite-daemon; then
-      ok "ferrite-daemon.service is active"
+    if systemctl is-active --quiet blooming-daemon; then
+      ok "blooming-daemon.service is active"
     else
-      bad "ferrite-daemon.service is not active"
+      bad "blooming-daemon.service is not active"
     fi
   fi
   if echo | timeout 5 openssl s_client -connect "${DAEMON_HOST}:${DAEMON_PORT}" >/dev/null 2>&1; then
@@ -107,7 +107,7 @@ if [[ "$CHECK_DAEMON" == "yes" ]]; then
 fi
 
 head "Disk"
-for path in / /var/lib/ferrite; do
+for path in / /var/lib/blooming; do
   [[ -e "$path" ]] || continue
   USED="$(df -P "$path" | awk 'NR==2 {gsub("%","",$5); print $5}')"
   if [[ -z "$USED" ]]; then

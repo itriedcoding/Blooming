@@ -85,7 +85,7 @@ async fn run_backup(
         .backup(server_uuid, backup_uuid, "running", 0, "", None);
     entry
         .console
-        .push(format!("[ferrite] creating backup {name}"));
+        .push(format!("[blooming] creating backup {name}"));
 
     let archive = archive_path(state, server_uuid, backup_uuid);
     let partial = output_dir.join(format!("{backup_uuid}.tar.gz.part"));
@@ -121,7 +121,7 @@ async fn run_backup(
 
     entry.invalidate_disk();
     entry.console.push(format!(
-        "[ferrite] backup {name} complete ({} MiB)",
+        "[blooming] backup {name} complete ({} MiB)",
         bytes / 1024 / 1024
     ));
     state.panel.backup(
@@ -185,7 +185,7 @@ fn write_archive(
             continue;
         };
         let relative_str = relative.to_string_lossy().replace('\\', "/");
-        if relative_str.starts_with(".ferrite/") || relative_str == ".ferrite" {
+        if relative_str.starts_with(".blooming/") || relative_str == ".blooming" {
             continue;
         }
         if ignored
@@ -267,7 +267,7 @@ pub async fn restore(state: &AppState, server_uuid: &str, backup_uuid: &str) -> 
     if was_running {
         runtime::stop(state, &entry).await?;
     }
-    entry.console.push("[ferrite] restoring backup".into());
+    entry.console.push("[blooming] restoring backup".into());
 
     let server_dir = state.server_dir(server_uuid);
     let staging = state
@@ -306,7 +306,7 @@ pub async fn restore(state: &AppState, server_uuid: &str, backup_uuid: &str) -> 
     state.store.upsert(config.clone());
     crate::docker::ensure_container(&state.docker, &server_dir, &config).await?;
     entry.invalidate_disk();
-    entry.console.push("[ferrite] backup restored".into());
+    entry.console.push("[blooming] backup restored".into());
 
     if was_running {
         runtime::start(state, &entry).await?;

@@ -732,7 +732,7 @@ pub fn export_document(egg: &Egg) -> Value {
     if !object.contains_key("_comment") {
         object.insert(
             "_comment".into(),
-            json!("Exported from Ferrite Panel. Compatible with Pterodactyl v2 eggs."),
+            json!("Exported from Blooming Panel. Compatible with Pterodactyl v2 eggs."),
         );
     }
 

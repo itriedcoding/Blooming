@@ -24,7 +24,7 @@ impl PanelReporter {
         let http = Client::builder()
             .timeout(Duration::from_secs(10))
             .danger_accept_invalid_certs(!config.verify_panel_tls)
-            .user_agent(format!("ferrite-daemon/{}", env!("CARGO_PKG_VERSION")))
+            .user_agent(format!("blooming-daemon/{}", env!("CARGO_PKG_VERSION")))
             .build()?;
         Ok(Self {
             inner: Arc::new(Inner {
@@ -107,7 +107,7 @@ impl PanelReporter {
             .inner
             .http
             .post(&url)
-            .header("x-ferrite-node", &self.inner.token)
+            .header("x-blooming-node", &self.inner.token)
             .basic_auth(username, Some(password))
             .json(&json!({ "username": username }))
             .send()

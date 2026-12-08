@@ -23,7 +23,7 @@ interface SettingsForm {
 }
 
 const defaults: SettingsForm = {
-  panelName: "Ferrite",
+  panelName: "Blooming",
   maintenance: false,
   maintenanceMessage: "",
   registration: false,
