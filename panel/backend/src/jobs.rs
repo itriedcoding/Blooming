@@ -128,11 +128,11 @@ async fn fail(state: &AppState, job: &Job, err: &ApiError) {
                     )
                     .await;
                 } else {
-                    let _ = sqlx::query(
+                    if let Err(flip_err) = sqlx::query(
                         "update servers set install_status = 'failed', status = 'offline',
                                 install_log = left(coalesce(install_log, '') || $2, $3),
                                 updated_at = now()
-                         where uuid = $1",
+                         where id::text = $1",
                     )
                     .bind(server_id)
                     .bind(format!(
@@ -141,7 +141,10 @@ async fn fail(state: &AppState, job: &Job, err: &ApiError) {
                     ))
                     .bind(INSTALL_LOG_LIMIT)
                     .execute(&state.db)
-                    .await;
+                    .await
+                    {
+                        tracing::warn!(server_id, error = %flip_err, "unable to mark server installation as failed");
+                    }
                 }
             }
         }
@@ -190,14 +193,14 @@ async fn fail(state: &AppState, job: &Job, err: &ApiError) {
 
 async fn append_install_log(
     db: &PgPool,
-    server_uuid: &str,
+    server_id: &str,
     message: &str,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "update servers set install_log = left(coalesce(install_log, '') || $2, $3), updated_at = now()
-         where uuid = $1",
+         where id::text = $1",
     )
-    .bind(server_uuid)
+    .bind(server_id)
     .bind(message)
     .bind(INSTALL_LOG_LIMIT)
     .execute(db)
