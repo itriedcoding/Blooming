@@ -171,7 +171,7 @@ export default function AdminAuditPage() {
               </div>
               <div className="space-y-1.5">
                 <div className="text-[10px] uppercase tracking-[0.08em] text-neutral-600">Metadata</div>
-                <pre className="max-h-72 overflow-auto rounded border border-neutral-800 bg-black/50 p-3 font-mono text-[11px] leading-relaxed text-neutral-300">
+                <pre className="max-h-72 overflow-auto rounded border border-neutral-800 bg-neutral-950/60 p-3 font-mono text-[11px] leading-relaxed text-neutral-300">
                   {JSON.stringify(selected.metadata ?? {}, null, 2)}
                 </pre>
               </div>

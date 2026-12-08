@@ -209,7 +209,7 @@ export default function AdminNodesPage() {
                     {node.last_seen_at ? `Seen ${formatRelative(node.last_seen_at)}` : "Never connected"}
                   </span>
                   <div className="flex items-center gap-1">
-                    <Link to={`/admin/nodes/${node.id}`} className="text-[11px] text-neutral-400 hover:text-white">
+                    <Link to={`/admin/nodes/${node.id}`} className="text-[11px] text-neutral-400 hover:text-neutral-50">
                       Manage <ArrowUpRight className="inline h-3 w-3" />
                     </Link>
                     <ConfirmDialog
@@ -359,7 +359,7 @@ export default function AdminNodesPage() {
               disabled={createNode.isPending || !form.name.trim() || !form.fqdn.trim()}
               onClick={() => createNode.mutate()}
             >
-              {createNode.isPending ? <Spinner className="border-black/30 border-t-black" /> : null}
+              {createNode.isPending ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : null}
               Create node
             </Button>
           </DialogFooter>
@@ -388,7 +388,7 @@ export default function AdminNodesPage() {
                   <Label>Install command</Label>
                   <CopyButton value={created.install.install_command} label="Copy command" />
                 </div>
-                <pre className="overflow-x-auto rounded border border-neutral-800 bg-black/50 p-3 font-mono text-[10.5px] leading-relaxed text-neutral-300">
+                <pre className="overflow-x-auto rounded border border-neutral-800 bg-neutral-950/60 p-3 font-mono text-[10.5px] leading-relaxed text-neutral-300">
                   {created.install.install_command}
                 </pre>
               </div>
@@ -397,7 +397,7 @@ export default function AdminNodesPage() {
                   <Label>config.toml</Label>
                   <CopyButton value={created.install.config_toml} label="Copy config" />
                 </div>
-                <pre className="max-h-64 overflow-auto rounded border border-neutral-800 bg-black/50 p-3 font-mono text-[10.5px] leading-relaxed text-neutral-300">
+                <pre className="max-h-64 overflow-auto rounded border border-neutral-800 bg-neutral-950/60 p-3 font-mono text-[10.5px] leading-relaxed text-neutral-300">
                   {created.install.config_toml}
                 </pre>
               </div>

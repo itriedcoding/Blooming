@@ -32,6 +32,7 @@ pub fn routes() -> Router<AppState> {
         .route("/admin/servers/{uuid}/suspend", post(suspend))
         .route("/admin/servers/{uuid}/unsuspend", post(unsuspend))
         .route("/admin/servers/{uuid}/reinstall", post(reinstall))
+        .route("/admin/servers/{uuid}/clone", post(clone_server))
         .route("/admin/servers/{uuid}/transfer", post(transfer))
         .route("/admin/servers/{uuid}/sync", post(sync))
         .route("/admin/servers/{uuid}/install-log", get(install_log))
@@ -392,6 +393,16 @@ async fn create(
     Json(request): Json<CreateServer>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     auth.require_admin()?;
+    let summary = create_config(&state, &auth, &headers, request).await?;
+    Ok((StatusCode::ACCEPTED, Json(helpers::ok(summary))))
+}
+
+async fn create_config(
+    state: &AppState,
+    auth: &AuthedUser,
+    headers: &HeaderMap,
+    request: CreateServer,
+) -> ApiResult<Value> {
     let name = helpers::validate_name(&request.name, "name", 1, 100)?;
     if request.description.len() > 1000 {
         return Err(ApiError::validation(
@@ -432,11 +443,11 @@ async fn create(
         return Err(ApiError::validation("owner account is suspended"));
     }
 
-    let node = super::client::load_node(&state, request.node_id).await?;
+    let node = super::client::load_node(state, request.node_id).await?;
     if node.maintenance {
         return Err(ApiError::conflict("node is in maintenance mode"));
     }
-    let egg = daemon::fetch_egg(&state, request.egg_id).await?;
+    let egg = daemon::fetch_egg(state, request.egg_id).await?;
     let images = eggs::docker_images(&egg);
     let image = match request.image.clone() {
         Some(image) if !image.trim().is_empty() => {
@@ -596,7 +607,7 @@ async fn create(
         )));
     }
 
-    let uuid_short = unique_short(&state).await?;
+    let uuid_short = unique_short(state).await?;
     let environment = json!(values);
 
     let mut tx = state.db.begin().await?;
@@ -666,9 +677,9 @@ async fn create(
         .await?;
     tx.commit().await?;
 
-    jobs::enqueue(&state, "server:install", json!({ "server_id": server.id })).await?;
+    jobs::enqueue(state, "server:install", json!({ "server_id": server.id })).await?;
 
-    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    let ip = helpers::client_ip(headers, state.cfg.trust_proxy);
     helpers::audit(
         &state.db,
         Some(&auth.user),
@@ -689,11 +700,95 @@ async fn create(
     )
     .await;
 
-    let summary = super::client::load_summary(&state, server.id).await?;
-    Ok((
-        StatusCode::ACCEPTED,
-        Json(helpers::ok(super::client::summary_json(&summary))),
-    ))
+    let summary = super::client::load_summary(state, server.id).await?;
+    Ok(super::client::summary_json(&summary))
+}
+
+#[derive(Deserialize)]
+pub struct CloneServer {
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+async fn clone_server(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path(uuid): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<CloneServer>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    auth.require_admin()?;
+    let source = load_server(&state, &uuid).await?;
+    let allocation = sqlx::query_as::<_, Allocation>(
+        "select id, node_id, ip, port, alias, server_id, created_at
+         from allocations where node_id = $1 and server_id is null
+         order by port limit 1",
+    )
+    .bind(source.node_id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| ApiError::conflict("the source server's node has no free allocations"))?;
+
+    let environment: BTreeMap<String, String> = source
+        .environment
+        .as_object()
+        .map(|values| {
+            values
+                .iter()
+                .filter(|(key, _)| {
+                    !matches!(
+                        key.as_str(),
+                        "SERVER_PORT" | "SERVER_IP" | "SERVER_MEMORY" | "SERVER_DISK"
+                    )
+                })
+                .filter_map(|(key, value)| {
+                    value.as_str().map(|value| (key.clone(), value.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let cloned = CreateServer {
+        name: request
+            .name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| format!("{} copy", source.name)),
+        description: source.description.clone(),
+        owner_id: source.owner_id,
+        node_id: source.node_id,
+        egg_id: source.egg_id,
+        allocation_id: Some(allocation.id),
+        memory_mb: source.memory_mb,
+        swap_mb: source.swap_mb,
+        disk_mb: source.disk_mb,
+        cpu_percent: source.cpu_percent,
+        io_weight: source.io_weight,
+        pids_limit: source.pids_limit,
+        oom_disabled: source.oom_disabled,
+        backup_limit: source.backup_limit,
+        image: Some(source.image.clone()),
+        environment,
+    };
+
+    let summary = create_config(&state, &auth, &headers, cloned).await?;
+    let cloned_id = summary
+        .get("uuid")
+        .and_then(Value::as_str)
+        .and_then(|value| Uuid::parse_str(value).ok());
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    if let Some(cloned_id) = cloned_id {
+        helpers::audit(
+            &state.db,
+            Some(&auth.user),
+            "server.cloned",
+            "server",
+            cloned_id,
+            json!({ "source": source.uuid, "name": summary.get("name") }),
+            &ip,
+        )
+        .await;
+    }
+    Ok((StatusCode::ACCEPTED, Json(helpers::ok(summary))))
 }
 
 fn egg_variables(egg: &Egg) -> Vec<EggVariable> {

@@ -19,7 +19,8 @@ use crate::eggs::{self, RenderContext};
 use crate::error::{ApiError, ApiResult};
 use crate::helpers::{self, page_params};
 use crate::models::{
-    Allocation, ApiKey, Egg, Node, Server, ServerSummary, ServerVariable, SERVER_SUMMARY_COLUMNS,
+    Allocation, ApiKey, Egg, Node, Server, ServerPermissions, ServerSummary, ServerVariable, User,
+    SERVER_SUMMARY_COLUMNS,
 };
 use crate::state::AppState;
 
@@ -36,6 +37,14 @@ pub fn routes() -> Router<AppState> {
         .route("/client/servers/{uuid}/command", post(command))
         .route("/client/servers/{uuid}/activity", get(activity))
         .route("/client/servers/{uuid}/settings", patch(rename))
+        .route(
+            "/client/servers/{uuid}/subusers",
+            get(list_subusers).post(add_subuser),
+        )
+        .route(
+            "/client/servers/{uuid}/subusers/{subuser}",
+            patch(update_subuser).delete(remove_subuser),
+        )
         .route(
             "/client/servers/{uuid}/startup",
             get(startup).put(update_startup),
@@ -557,6 +566,229 @@ async fn rename(
     Ok(Json(helpers::ok(
         json!({ "name": name, "description": description }),
     )))
+}
+
+#[derive(Debug, FromRow, serde::Serialize)]
+struct SubuserRow {
+    id: Uuid,
+    user_id: Uuid,
+    username: String,
+    email: String,
+    name_first: String,
+    name_last: String,
+    permissions: Vec<String>,
+    created_at: chrono::DateTime<Utc>,
+}
+
+async fn list_subusers(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path(uuid): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let access = require_server(&state, &auth.user, &uuid, Some("user.read")).await?;
+    let rows = sqlx::query_as::<_, SubuserRow>(
+        "select su.id, su.user_id, u.username, u.email, u.name_first, u.name_last,
+                su.permissions, su.created_at
+         from server_subusers su
+         join users u on u.id = su.user_id
+         where su.server_id = $1
+         order by lower(u.username)",
+    )
+    .bind(access.server.id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(helpers::ok(rows)))
+}
+
+#[derive(Deserialize)]
+pub struct AddSubuserRequest {
+    pub email: String,
+    #[serde(default)]
+    pub permissions: Vec<String>,
+}
+
+async fn add_subuser(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path(uuid): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<AddSubuserRequest>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let access = require_server(&state, &auth.user, &uuid, Some("user.create")).await?;
+    let email = helpers::validate_email(&request.email)?;
+    let permissions =
+        normalize_subuser_permissions(request.permissions, &grantable_permissions(&access))?;
+    let target = sqlx::query_as::<_, User>(
+        "select id, uuid, username, email, name_first, name_last, password_hash, is_admin,
+                root_admin, suspended, server_limit, memory_limit_mb, disk_limit_mb, cpu_limit,
+                created_at, updated_at
+         from users where lower(email) = lower($1)",
+    )
+    .bind(&email)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| ApiError::not_found("user not found"))?;
+
+    if target.suspended {
+        return Err(ApiError::validation("user account is suspended"));
+    }
+    if target.id == access.server.owner_id {
+        return Err(ApiError::conflict(
+            "the server owner already has full access",
+        ));
+    }
+    if target.id == auth.user.id {
+        return Err(ApiError::conflict("you cannot add yourself as a subuser"));
+    }
+    let existing: bool = sqlx::query_scalar(
+        "select exists(select 1 from server_subusers where server_id = $1 and user_id = $2)",
+    )
+    .bind(access.server.id)
+    .bind(target.id)
+    .fetch_one(&state.db)
+    .await?;
+    if existing {
+        return Err(ApiError::conflict("user is already a subuser"));
+    }
+
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "insert into server_subusers (id, server_id, user_id, permissions)
+         values ($1, $2, $3, $4)",
+    )
+    .bind(id)
+    .bind(access.server.id)
+    .bind(target.id)
+    .bind(&permissions)
+    .execute(&state.db)
+    .await?;
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::activity(
+        &state.db,
+        access.server.id,
+        Some(auth.user.id),
+        "server:subuser.added",
+        json!({ "username": target.username, "permissions": permissions }),
+        &ip,
+    )
+    .await;
+
+    let row = load_subuser(&state, access.server.id, id).await?;
+    Ok((StatusCode::CREATED, Json(helpers::ok(row))))
+}
+
+#[derive(Deserialize)]
+pub struct UpdateSubuserRequest {
+    #[serde(default)]
+    pub permissions: Vec<String>,
+}
+
+async fn update_subuser(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path((uuid, subuser)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(request): Json<UpdateSubuserRequest>,
+) -> ApiResult<Json<Value>> {
+    let access = require_server(&state, &auth.user, &uuid, Some("user.update")).await?;
+    let id = Uuid::parse_str(&subuser).map_err(|_| ApiError::not_found("subuser not found"))?;
+    let permissions =
+        normalize_subuser_permissions(request.permissions, &grantable_permissions(&access))?;
+    let result =
+        sqlx::query("update server_subusers set permissions = $1 where id = $2 and server_id = $3")
+            .bind(&permissions)
+            .bind(id)
+            .bind(access.server.id)
+            .execute(&state.db)
+            .await?;
+    if result.rows_affected() == 0 {
+        return Err(ApiError::not_found("subuser not found"));
+    }
+
+    let row = load_subuser(&state, access.server.id, id).await?;
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::activity(
+        &state.db,
+        access.server.id,
+        Some(auth.user.id),
+        "server:subuser.updated",
+        json!({ "username": row.username, "permissions": permissions }),
+        &ip,
+    )
+    .await;
+    Ok(Json(helpers::ok(row)))
+}
+
+async fn remove_subuser(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path((uuid, subuser)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> ApiResult<StatusCode> {
+    let access = require_server(&state, &auth.user, &uuid, Some("user.delete")).await?;
+    let id = Uuid::parse_str(&subuser).map_err(|_| ApiError::not_found("subuser not found"))?;
+    let row = load_subuser(&state, access.server.id, id).await?;
+    sqlx::query("delete from server_subusers where id = $1 and server_id = $2")
+        .bind(id)
+        .bind(access.server.id)
+        .execute(&state.db)
+        .await?;
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::activity(
+        &state.db,
+        access.server.id,
+        Some(auth.user.id),
+        "server:subuser.removed",
+        json!({ "username": row.username }),
+        &ip,
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn load_subuser(state: &AppState, server_id: Uuid, id: Uuid) -> ApiResult<SubuserRow> {
+    sqlx::query_as::<_, SubuserRow>(
+        "select su.id, su.user_id, u.username, u.email, u.name_first, u.name_last,
+                su.permissions, su.created_at
+         from server_subusers su
+         join users u on u.id = su.user_id
+         where su.id = $1 and su.server_id = $2",
+    )
+    .bind(id)
+    .bind(server_id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| ApiError::not_found("subuser not found"))
+}
+
+fn grantable_permissions(access: &ServerAccess) -> Vec<String> {
+    if access.is_owner || access.is_admin {
+        ServerPermissions::all().0
+    } else {
+        access.permissions.clone()
+    }
+}
+
+fn normalize_subuser_permissions(input: Vec<String>, allowed: &[String]) -> ApiResult<Vec<String>> {
+    let mut permissions = Vec::new();
+    for permission in input {
+        let permission = permission.trim().to_string();
+        if permission.is_empty() {
+            continue;
+        }
+        if !allowed.contains(&permission) {
+            return Err(ApiError::validation(format!(
+                "unknown or unavailable server permission {permission}"
+            )));
+        }
+        if !permissions.contains(&permission) {
+            permissions.push(permission);
+        }
+    }
+    permissions.sort();
+    Ok(permissions)
 }
 
 async fn startup(

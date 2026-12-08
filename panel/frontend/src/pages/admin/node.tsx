@@ -192,7 +192,7 @@ export default function AdminNodeDetailPage() {
   if (node.error || !node.data) {
     return (
       <div className="space-y-4">
-        <Link to="/admin/nodes" className="inline-flex items-center gap-1.5 text-[11px] text-neutral-500 hover:text-white">
+        <Link to="/admin/nodes" className="inline-flex items-center gap-1.5 text-[11px] text-neutral-500 hover:text-neutral-50">
           <ArrowLeft className="h-3 w-3" /> Nodes
         </Link>
         <ErrorNotice message={message(node.error, "This node could not be loaded.")} />
@@ -205,7 +205,7 @@ export default function AdminNodeDetailPage() {
 
   return (
     <div>
-      <Link to="/admin/nodes" className="inline-flex items-center gap-1.5 text-[11px] text-neutral-500 hover:text-white">
+      <Link to="/admin/nodes" className="inline-flex items-center gap-1.5 text-[11px] text-neutral-500 hover:text-neutral-50">
         <ArrowLeft className="h-3 w-3" /> Nodes
       </Link>
 
@@ -443,7 +443,7 @@ export default function AdminNodeDetailPage() {
                     Node ID <span className="font-mono">{detail.id}</span>
                   </span>
                   <Button type="submit" size="sm" disabled={save.isPending}>
-                    {save.isPending ? <Spinner className="border-black/30 border-t-black" /> : null}
+                    {save.isPending ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : null}
                     Save configuration
                   </Button>
                 </div>
@@ -581,7 +581,7 @@ function InstallDetailsView({ details }: { details: InstallDetails }) {
           <Label>Install command</Label>
           <CopyButton value={details.install_command} label="Copy command" />
         </div>
-        <pre className="overflow-x-auto rounded border border-neutral-800 bg-black/50 p-3 font-mono text-[10.5px] leading-relaxed text-neutral-300">
+        <pre className="overflow-x-auto rounded border border-neutral-800 bg-neutral-950/60 p-3 font-mono text-[10.5px] leading-relaxed text-neutral-300">
           {details.install_command}
         </pre>
       </div>
@@ -590,7 +590,7 @@ function InstallDetailsView({ details }: { details: InstallDetails }) {
           <Label>config.toml</Label>
           <CopyButton value={details.config_toml} label="Copy config" />
         </div>
-        <pre className="max-h-72 overflow-auto rounded border border-neutral-800 bg-black/50 p-3 font-mono text-[10.5px] leading-relaxed text-neutral-300">
+        <pre className="max-h-72 overflow-auto rounded border border-neutral-800 bg-neutral-950/60 p-3 font-mono text-[10.5px] leading-relaxed text-neutral-300">
           {details.config_toml}
         </pre>
       </div>
@@ -738,7 +738,7 @@ function AllocationsTab({ nodeId }: { nodeId: string }) {
                   {allocation.server_id ? (
                     <Link
                       to={`/servers/${allocation.server_uuid}`}
-                      className="inline-flex items-center gap-1 text-[11.5px] text-neutral-300 hover:text-white hover:underline"
+                      className="inline-flex items-center gap-1 text-[11.5px] text-neutral-300 hover:text-neutral-50 hover:underline"
                     >
                       {allocation.server_name ?? "Assigned"} <ArrowRightLeft className="h-3 w-3" />
                     </Link>

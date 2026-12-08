@@ -148,6 +148,17 @@ export const api = {
         method: "PATCH",
         body,
       }),
+    subusers: (uuid: string) =>
+      request<{ data: T.Subuser[] }>(`/client/servers/${uuid}/subusers`),
+    addSubuser: (uuid: string, body: { email: string; permissions: string[] }) =>
+      request<{ data: T.Subuser }>(`/client/servers/${uuid}/subusers`, { method: "POST", body }),
+    updateSubuser: (uuid: string, id: string, permissions: string[]) =>
+      request<{ data: T.Subuser }>(`/client/servers/${uuid}/subusers/${id}`, {
+        method: "PATCH",
+        body: { permissions },
+      }),
+    removeSubuser: (uuid: string, id: string) =>
+      request<void>(`/client/servers/${uuid}/subusers/${id}`, { method: "DELETE" }),
     startup: (uuid: string) => request<{ data: T.StartupData }>(`/client/servers/${uuid}/startup`),
     updateStartup: (uuid: string, body: { environment: Record<string, string>; image?: string }) =>
       request<{ data: { startup: string; image: string }; meta: { node_sync: string } }>(
@@ -339,6 +350,11 @@ export const api = {
     reinstall: (uuid: string) =>
       request<{ data: { install_status: string } }>(`/admin/servers/${uuid}/reinstall`, {
         method: "POST",
+      }),
+    cloneServer: (uuid: string, body: { name?: string }) =>
+      request<{ data: T.ServerSummary }>(`/admin/servers/${uuid}/clone`, {
+        method: "POST",
+        body,
       }),
     transfer: (uuid: string, body: { node_id: string; allocation_id: string }) =>
       request<{ data: { transfer_status: string } }>(`/admin/servers/${uuid}/transfer`, {

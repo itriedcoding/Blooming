@@ -400,15 +400,15 @@ function EggCard({
         </div>
 
         <div className="mt-3 grid grid-cols-3 gap-px overflow-hidden rounded border border-neutral-900 bg-neutral-900">
-          <div className="bg-[#08080a] px-2 py-1.5">
+          <div className="bg-background px-2 py-1.5">
             <div className="text-[9px] uppercase tracking-[0.08em] text-neutral-700">Variables</div>
             <div className="tabular text-[12px] text-neutral-300">{egg.variable_count}</div>
           </div>
-          <div className="bg-[#08080a] px-2 py-1.5">
+          <div className="bg-background px-2 py-1.5">
             <div className="text-[9px] uppercase tracking-[0.08em] text-neutral-700">Servers</div>
             <div className="tabular text-[12px] text-neutral-300">{egg.server_count}</div>
           </div>
-          <div className="bg-[#08080a] px-2 py-1.5">
+          <div className="bg-background px-2 py-1.5">
             <div className="text-[9px] uppercase tracking-[0.08em] text-neutral-700">Images</div>
             <div className="tabular text-[12px] text-neutral-300">
               {Object.keys(egg.docker_images).length}

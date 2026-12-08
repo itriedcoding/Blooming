@@ -196,7 +196,7 @@ export default function ConsolePage() {
               ? "The console is disabled while the server is suspended. Contact an administrator to restore access."
               : "The installation has not finished yet, so the daemon is not accepting console connections. The log below is captured from the install container."}
           </p>
-          <pre className="max-h-[420px] overflow-auto rounded border border-neutral-800 bg-black/60 p-3 font-mono text-[11px] leading-relaxed text-neutral-400">
+          <pre className="max-h-[420px] overflow-auto rounded border border-neutral-800 bg-neutral-950/70 p-3 font-mono text-[11px] leading-relaxed text-neutral-400">
             {server.install_log || "No install output has been recorded yet."}
           </pre>
         </CardContent>
@@ -244,7 +244,7 @@ export default function ConsolePage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-md border border-neutral-800 bg-[#08080a]">
+      <div className="overflow-hidden rounded-md border border-neutral-800 bg-background">
         <div className="flex items-center justify-between border-b border-neutral-900 bg-neutral-950/60 px-3 py-2">
           <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.1em] text-neutral-500">
             <span

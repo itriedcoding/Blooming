@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -14,6 +14,7 @@ import {
   Network,
   Package,
   ScrollText,
+  Search,
   Server,
   Settings,
   RefreshCw,
@@ -27,6 +28,7 @@ import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { cn, initials } from "@/lib/utils";
 import { useAuthStore, useUiStore } from "@/stores/auth";
+import { CommandPalette } from "@/components/layout/command-palette";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -222,7 +224,7 @@ function UpdateCard() {
   );
 }
 
-function Sidebar() {
+function Sidebar({ onSearch }: { onSearch: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -255,6 +257,17 @@ function Sidebar() {
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-2.5 py-4">
+        <button
+          type="button"
+          onClick={onSearch}
+          className="flex w-full items-center gap-2 rounded border border-neutral-900 px-2.5 py-[7px] text-left text-[12px] text-neutral-600 transition-colors hover:border-neutral-800 hover:text-neutral-300"
+        >
+          <Search className="h-3.5 w-3.5 shrink-0" />
+          <span className="flex-1">Search</span>
+          <kbd className="rounded border border-neutral-800 px-1 py-0.5 font-mono text-[8.5px] text-neutral-700">
+            Ctrl K
+          </kbd>
+        </button>
         <div className="space-y-0.5">
           {primaryNav.map((item) => (
             <NavItem key={item.to} {...item} />
@@ -334,20 +347,32 @@ export function AppShell() {
   const setOpen = useUiStore((state) => state.setSidebarOpen);
   const maintenance = useAuthStore((state) => state.panel.maintenance);
   const location = useLocation();
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
     setOpen(false);
   }, [location.pathname, setOpen]);
 
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((current) => !current);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
+
   return (
-    <div className="min-h-screen bg-[#08080a]">
+    <div className="min-h-screen bg-background">
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 w-60 border-r border-neutral-900 bg-[#070709] transition-transform duration-200 lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-40 w-60 border-r border-neutral-900 bg-sidebar transition-transform duration-200 lg:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <Sidebar />
+        <Sidebar onSearch={() => setPaletteOpen(true)} />
       </aside>
 
       {open ? (
@@ -359,7 +384,7 @@ export function AppShell() {
       ) : null}
 
       <div className="lg:pl-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-neutral-900 bg-[#08080a]/90 px-4 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-neutral-900 bg-background/90 px-4 backdrop-blur lg:hidden">
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"
@@ -371,9 +396,19 @@ export function AppShell() {
             </Button>
             <Logo compact />
           </div>
-          <Button variant="ghost" size="icon-sm" onClick={() => setOpen(!open)} aria-label="Toggle navigation">
-            {open ? <X className="h-4 w-4" /> : null}
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Search"
+            >
+              <Search className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={() => setOpen(!open)} aria-label="Toggle navigation">
+              {open ? <X className="h-4 w-4" /> : null}
+            </Button>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -389,6 +424,7 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>
   );
 }

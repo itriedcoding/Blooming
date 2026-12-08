@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Laptop, Plus, Trash2 } from "lucide-react";
+import { Check, KeyRound, Laptop, Palette, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, formatMegabytes, formatRelative } from "@/lib/utils";
+import { ACCENT_SWATCHES, THEME_PRESETS, presetPreview } from "@/lib/themes";
+import { useThemeStore } from "@/stores/theme";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -28,6 +30,129 @@ import {
 
 function errorMessage(error: unknown): string | null {
   return error instanceof ApiError ? error.message : null;
+}
+
+function AppearanceCard() {
+  const preset = useThemeStore((state) => state.preset);
+  const accent = useThemeStore((state) => state.accent);
+  const setPreset = useThemeStore((state) => state.setPreset);
+  const setAccent = useThemeStore((state) => state.setAccent);
+  const reset = useThemeStore((state) => state.reset);
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-start justify-between gap-3">
+        <div>
+          <CardTitle className="flex items-center gap-2">
+            <Palette className="h-3.5 w-3.5 text-neutral-500" /> Appearance
+          </CardTitle>
+          <CardDescription>
+            Pick a surface palette and accent. Changes apply immediately and stay in this browser.
+          </CardDescription>
+        </div>
+        <Badge variant="outline">Local</Badge>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div>
+          <Label>Theme</Label>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {THEME_PRESETS.map((theme) => {
+              const preview = presetPreview(theme);
+              const selected = theme.id === preset;
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setPreset(theme.id)}
+                  className={`rounded-md border p-2.5 text-left transition-colors ${
+                    selected
+                      ? "border-primary bg-neutral-900/60"
+                      : "border-neutral-800 bg-neutral-950/40 hover:border-neutral-700"
+                  }`}
+                >
+                  <div
+                    className="relative h-12 overflow-hidden rounded border"
+                    style={{ background: preview.background, borderColor: preview.border }}
+                  >
+                    <div
+                      className="absolute inset-y-0 left-0 w-8 border-r"
+                      style={{ background: preview.card, borderColor: preview.border }}
+                    />
+                    <div
+                      className="absolute left-11 top-3 h-1.5 w-14 rounded-full"
+                      style={{ background: preview.text, opacity: 0.8 }}
+                    />
+                    <div
+                      className="absolute left-11 top-6 h-1 w-9 rounded-full"
+                      style={{ background: preview.text, opacity: 0.35 }}
+                    />
+                    <div
+                      className="absolute bottom-2.5 right-2.5 h-3 w-3 rounded-full"
+                      style={{ background: selected ? accent : theme.accent }}
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-medium text-neutral-200">{theme.name}</span>
+                    {selected ? <Check className="h-3 w-3 text-primary" /> : null}
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-neutral-600">{theme.description}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <Label>Accent</Label>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {ACCENT_SWATCHES.map((swatch) => (
+              <button
+                key={swatch.value}
+                type="button"
+                aria-label={swatch.name}
+                aria-pressed={accent === swatch.value}
+                onClick={() => setAccent(swatch.value)}
+                className={`flex h-7 w-7 items-center justify-center rounded-full border-2 transition-transform hover:scale-105 ${
+                  accent === swatch.value ? "border-neutral-100" : "border-transparent"
+                }`}
+                style={{ background: swatch.value }}
+              >
+                {accent === swatch.value ? (
+                  <Check className="h-3 w-3 text-primary-foreground" strokeWidth={3} />
+                ) : null}
+              </button>
+            ))}
+            <label className="ml-1 inline-flex h-7 cursor-pointer items-center gap-2 rounded border border-neutral-800 px-2 text-[10.5px] text-neutral-500 transition-colors hover:border-neutral-700 hover:text-neutral-300">
+              <input
+                type="color"
+                value={accent}
+                onChange={(event) => setAccent(event.target.value)}
+                className="h-4 w-4 cursor-pointer rounded-full border-0 bg-transparent p-0"
+                aria-label="Custom accent color"
+              />
+              Custom
+            </label>
+            <span className="font-mono text-[10px] text-neutral-600">{accent}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-neutral-900 pt-3">
+          <p className="text-[10px] text-neutral-600">
+            Theme preference is stored on this device. Server data and account settings are unaffected.
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={preset === THEME_PRESETS[0].id && accent === THEME_PRESETS[0].accent}
+            onClick={reset}
+          >
+            <RotateCcw className="h-3 w-3" /> Reset
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function AccountPage() {
@@ -118,7 +243,7 @@ export default function AccountPage() {
       <PageHeader
         eyebrow="Account"
         title="Account settings"
-        description="Manage your identity, credentials, sessions and API access."
+        description="Manage your identity, appearance, credentials, sessions and API access."
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -242,6 +367,8 @@ export default function AccountPage() {
           </CardContent>
         </Card>
       </div>
+
+      <AppearanceCard />
 
       <Card>
         <CardHeader className="flex-row items-center justify-between">
@@ -381,7 +508,7 @@ export default function AccountPage() {
               Copy the token now. Blooming stores only its hash and cannot show it again.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex items-center gap-2 rounded border border-neutral-800 bg-black/40 px-3 py-2">
+          <div className="flex items-center gap-2 rounded border border-neutral-800 bg-neutral-950/50 px-3 py-2">
             <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-neutral-300">{token}</code>
           </div>
           <DialogFooter>

@@ -71,7 +71,7 @@ export function RequireAdmin() {
 
 export function Splash() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#08080a]">
+    <div className="flex min-h-screen items-center justify-center bg-background">
       <div className="flex items-center gap-3 text-sm text-neutral-500">
         <span className="h-4 w-4 animate-spin rounded-full border border-neutral-700 border-t-white" />
         Loading Blooming

@@ -438,7 +438,7 @@ export default function EggImportPage() {
 
               <Button className="w-full justify-between" disabled={submitting} onClick={() => void runImport()}>
                 <span>{submitting ? "Importing…" : "Start import"}</span>
-                {submitting ? <Spinner className="border-black/30 border-t-black" /> : <Upload className="h-4 w-4" />}
+                {submitting ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : <Upload className="h-4 w-4" />}
               </Button>
               {progress ? <p className="text-center text-[10.5px] text-neutral-500">{progress}</p> : null}
               {error ? <ErrorNotice message={error} /> : null}

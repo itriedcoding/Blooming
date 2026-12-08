@@ -18,6 +18,7 @@ const StartupPage = lazy(() => import("@/pages/server/startup"));
 const BackupsPage = lazy(() => import("@/pages/server/backups"));
 const SchedulesPage = lazy(() => import("@/pages/server/schedules"));
 const NetworkPage = lazy(() => import("@/pages/server/network"));
+const SubusersPage = lazy(() => import("@/pages/server/subusers"));
 const ServerSettingsPage = lazy(() => import("@/pages/server/settings"));
 
 const AdminOverviewPage = lazy(() => import("@/pages/admin/overview"));
@@ -70,6 +71,7 @@ export default function App() {
                 <Route path="backups" element={<BackupsPage />} />
                 <Route path="schedules" element={<SchedulesPage />} />
                 <Route path="network" element={<NetworkPage />} />
+                <Route path="subusers" element={<SubusersPage />} />
                 <Route path="settings" element={<ServerSettingsPage />} />
               </Route>
 
@@ -96,9 +98,9 @@ export default function App() {
         position="bottom-right"
         toastOptions={{
           style: {
-            background: "#0d0d10",
-            border: "1px solid #26262a",
-            color: "#e4e4e7",
+            background: "hsl(var(--popover))",
+            border: "1px solid hsl(var(--border))",
+            color: "hsl(var(--foreground))",
             fontSize: "12px",
             borderRadius: "6px",
           },

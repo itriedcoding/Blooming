@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRightLeft,
+  Copy,
   ExternalLink,
   Pencil,
   Play,
@@ -118,6 +119,8 @@ export default function AdminServersPage() {
   const [transferring, setTransferring] = useState<ServerSummary | null>(null);
   const [transferNode, setTransferNode] = useState("");
   const [transferAllocation, setTransferAllocation] = useState("");
+  const [cloneTarget, setCloneTarget] = useState<ServerSummary | null>(null);
+  const [cloneName, setCloneName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
 
   const setParam = (key: string, value: string) => {
@@ -290,6 +293,90 @@ export default function AdminServersPage() {
     onError: (error) => toast.error(message(error, "Unable to delete server")),
   });
 
+  const cloneServer = useMutation({
+    mutationFn: () => {
+      if (!cloneTarget) throw new Error("No server selected");
+      return api.admin.cloneServer(cloneTarget.uuid, {
+        name: cloneName.trim() || undefined,
+      });
+    },
+    onSuccess: (result) => {
+      toast.success("Server cloned; installation queued");
+      setCloneTarget(null);
+      setCloneName("");
+      invalidate();
+      navigate(`/servers/${result.data.uuid}`);
+    },
+    onError: (error) => toast.error(message(error, "Unable to clone server")),
+  });
+
+  const bulkSuspend = useMutation({
+    mutationFn: async ({
+      servers: targets,
+      suspended,
+    }: {
+      servers: ServerSummary[];
+      suspended: boolean;
+    }) => {
+      const failed: string[] = [];
+      let succeeded = 0;
+      for (const target of targets) {
+        try {
+          if (suspended) await api.admin.suspend(target.uuid);
+          else await api.admin.unsuspend(target.uuid);
+          succeeded += 1;
+        } catch (error) {
+          failed.push(`${target.name}: ${message(error, "failed")}`);
+        }
+      }
+      return { succeeded, failed, suspended };
+    },
+    onSuccess: ({ succeeded, failed, suspended }) => {
+      if (succeeded > 0) {
+        toast.success(
+          `${suspended ? "Suspended" : "Unsuspended"} ${succeeded} server${succeeded === 1 ? "" : "s"}`,
+        );
+      }
+      if (failed.length > 0) {
+        toast.error(`${failed.length} server${failed.length === 1 ? "" : "s"} could not be updated`, {
+          description: failed.slice(0, 3).join(" · "),
+        });
+      }
+      setSelected([]);
+      invalidate();
+    },
+    onError: (error) => toast.error(message(error, "Bulk suspension failed")),
+  });
+
+  const bulkReinstall = useMutation({
+    mutationFn: async (targets: ServerSummary[]) => {
+      const failed: string[] = [];
+      let succeeded = 0;
+      for (const target of targets) {
+        try {
+          await api.admin.reinstall(target.uuid);
+          succeeded += 1;
+        } catch (error) {
+          failed.push(`${target.name}: ${message(error, "failed")}`);
+        }
+      }
+      return { succeeded, failed };
+    },
+    onSuccess: ({ succeeded, failed }) => {
+      if (succeeded > 0) {
+        toast.success(`Reinstall queued for ${succeeded} server${succeeded === 1 ? "" : "s"}`);
+      }
+      if (failed.length > 0) {
+        toast.error(`${failed.length} server${failed.length === 1 ? "" : "s"} could not be reinstalled`, {
+          description: failed.slice(0, 3).join(" · "),
+        });
+      }
+      setSelected([]);
+      invalidate();
+    },
+    onError: (error) => toast.error(message(error, "Bulk reinstall failed")),
+  });
+
   const bulkPower = useMutation({
     mutationFn: ({ action, uuids }: { action: "start" | "stop" | "restart" | "kill"; uuids: string[] }) =>
       api.admin.bulkPower(action, uuids),
@@ -320,6 +407,7 @@ export default function AdminServersPage() {
   const allocationList = allocations.data ?? [];
   const allSelected = list.length > 0 && list.every((server) => selected.includes(server.uuid));
   const someSelected = list.some((server) => selected.includes(server.uuid));
+  const selectedServers = list.filter((server) => selected.includes(server.uuid));
   const bulkActions: {
     action: "start" | "stop" | "restart" | "kill";
     label: string;
@@ -430,6 +518,54 @@ export default function AdminServersPage() {
                 }
               />
             ))}
+            <ConfirmDialog
+              title="Suspend selected servers"
+              description={`Suspend ${selected.length} selected server${selected.length === 1 ? "" : "s"}? Players will be disconnected and server access will be blocked until unsuspended.`}
+              confirmLabel="Suspend"
+              destructive
+              pending={bulkSuspend.isPending}
+              onConfirm={() => bulkSuspend.mutate({ servers: selectedServers, suspended: true })}
+              trigger={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-7 px-2 text-[10.5px]"
+                  disabled={bulkSuspend.isPending}
+                >
+                  <Power className="h-3 w-3" />
+                  Suspend
+                </Button>
+              }
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-7 px-2 text-[10.5px]"
+              disabled={bulkSuspend.isPending}
+              onClick={() => bulkSuspend.mutate({ servers: selectedServers, suspended: false })}
+            >
+              <Power className="h-3 w-3" />
+              Unsuspend
+            </Button>
+            <ConfirmDialog
+              title="Reinstall selected servers"
+              description={`Reinstall ${selected.length} selected server${selected.length === 1 ? "" : "s"}? The install script runs again and existing server files may be replaced depending on the egg.`}
+              confirmLabel="Reinstall"
+              destructive
+              pending={bulkReinstall.isPending}
+              onConfirm={() => bulkReinstall.mutate(selectedServers)}
+              trigger={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-7 px-2 text-[10.5px]"
+                  disabled={bulkReinstall.isPending}
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Reinstall
+                </Button>
+              }
+            />
             <Button
               variant="ghost"
               size="sm"
@@ -588,6 +724,17 @@ export default function AdminServersPage() {
                         onClick={() => reinstall.mutate(server.uuid)}
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title="Clone configuration"
+                        onClick={() => {
+                          setCloneTarget(server);
+                          setCloneName(`${server.name} copy`);
+                        }}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
                       </Button>
                       <Button
                         variant="ghost"
@@ -792,7 +939,7 @@ export default function AdminServersPage() {
               }
               onClick={() => createServer.mutate()}
             >
-              {createServer.isPending ? <Spinner className="border-black/30 border-t-black" /> : null}
+              {createServer.isPending ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : null}
               Create &amp; install
             </Button>
           </DialogFooter>
@@ -853,6 +1000,50 @@ export default function AdminServersPage() {
             </Button>
             <Button disabled={updateServer.isPending} onClick={() => updateServer.mutate()}>
               Save limits
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={cloneTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCloneTarget(null);
+            setCloneName("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Clone · {cloneTarget?.name}</DialogTitle>
+            <DialogDescription>
+              Copies the egg, build limits, startup command and environment variables onto the first
+              free allocation on the same node. Files, backups, schedules and subusers are not copied.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="clone-name">Name</Label>
+            <Input
+              id="clone-name"
+              value={cloneName}
+              onChange={(event) => setCloneName(event.target.value)}
+              placeholder="Clone name"
+            />
+          </div>
+          {cloneServer.error ? (
+            <ErrorNotice message={message(cloneServer.error, "Unable to clone server")} />
+          ) : null}
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setCloneTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={cloneServer.isPending || !cloneName.trim()}
+              onClick={() => cloneServer.mutate()}
+            >
+              {cloneServer.isPending ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : null}
+              Clone &amp; install
             </Button>
           </DialogFooter>
         </DialogContent>

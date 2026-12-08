@@ -196,7 +196,7 @@ export function ConfirmDialog({
             className={
               destructive
                 ? "bg-red-600 text-white hover:bg-red-500"
-                : "bg-white text-black hover:bg-neutral-200"
+                : "bg-primary text-primary-foreground hover:bg-primary/90"
             }
             onClick={(event) => {
               event.preventDefault();

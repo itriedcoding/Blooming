@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   Square,
   Terminal as TerminalIcon,
+  Users,
   TriangleAlert,
   Zap,
 } from "lucide-react";
@@ -51,6 +52,7 @@ const tabs = [
   { to: "backups", label: "Backups", icon: Archive, permission: "backup.read" },
   { to: "schedules", label: "Schedules", icon: CalendarClock, permission: "schedule.read" },
   { to: "network", label: "Network", icon: Network, permission: "allocation.read" },
+  { to: "subusers", label: "Subusers", icon: Users, permission: "user.read" },
   { to: "settings", label: "Settings", icon: Settings, permission: "settings.rename" },
 ];
 
@@ -224,7 +226,7 @@ export default function ServerLayout() {
                   Output captured from the egg installation container for {detail.name}.
                 </DialogDescription>
               </DialogHeader>
-              <pre className="max-h-[420px] overflow-auto rounded border border-neutral-800 bg-black/60 p-3 font-mono text-[11px] leading-relaxed text-neutral-400">
+              <pre className="max-h-[420px] overflow-auto rounded border border-neutral-800 bg-neutral-950/70 p-3 font-mono text-[11px] leading-relaxed text-neutral-400">
                 {detail.install_log || "No install output has been recorded yet."}
               </pre>
               <DialogFooter>
@@ -247,7 +249,7 @@ export default function ServerLayout() {
                 cn(
                   "flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-[12px] transition-colors",
                   isActive
-                    ? "border-white text-white"
+                    ? "border-primary text-primary"
                     : "border-transparent text-neutral-500 hover:text-neutral-200",
                 )
               }

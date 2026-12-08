@@ -167,7 +167,7 @@ export default function StartupPage() {
 
           <div className="space-y-1.5">
             <Label>Rendered startup command</Label>
-            <pre className="overflow-x-auto rounded border border-neutral-800 bg-black/50 p-3 font-mono text-[11px] leading-relaxed text-neutral-300">
+            <pre className="overflow-x-auto rounded border border-neutral-800 bg-neutral-950/60 p-3 font-mono text-[11px] leading-relaxed text-neutral-300">
               {data.startup}
             </pre>
             <p className="flex items-center gap-1.5 text-[10px] text-neutral-600">

@@ -380,6 +380,10 @@ impl ServerPermissions {
                 "schedule.update",
                 "schedule.delete",
                 "settings.rename",
+                "user.read",
+                "user.create",
+                "user.update",
+                "user.delete",
             ]
             .iter()
             .map(|value| value.to_string())

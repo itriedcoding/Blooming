@@ -15,7 +15,7 @@ const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 min-w-[9rem] overflow-hidden rounded-md border border-neutral-800 bg-[#0d0d10] p-1 text-neutral-200 shadow-xl shadow-black/50",
+        "z-50 min-w-[9rem] overflow-hidden rounded-md border border-neutral-800 bg-popover p-1 text-neutral-200 shadow-xl shadow-black/50",
         className,
       )}
       {...props}
@@ -31,7 +31,7 @@ const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 text-[13px] outline-none transition-colors focus:bg-neutral-900 focus:text-white data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-3.5 [&_svg]:text-neutral-500",
+      "relative flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 text-[13px] outline-none transition-colors focus:bg-neutral-900 focus:text-neutral-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-3.5 [&_svg]:text-neutral-500",
       inset && "pl-8",
       className,
     )}

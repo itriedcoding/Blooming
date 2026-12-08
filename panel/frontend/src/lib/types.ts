@@ -117,6 +117,17 @@ export interface ServerVariable {
   field_type?: string | null;
 }
 
+export interface Subuser {
+  id: string;
+  user_id: string;
+  username: string;
+  email: string;
+  name_first: string;
+  name_last: string;
+  permissions: string[];
+  created_at: string;
+}
+
 export interface SftpInfo {
   host: string;
   port: number;

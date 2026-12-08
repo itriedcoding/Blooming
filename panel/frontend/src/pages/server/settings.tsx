@@ -246,7 +246,7 @@ export default function ServerSettingsPage() {
               {activity ? `${activity.username ?? "system"} · ${activity.ip || "unknown IP"} · ${formatDateTime(activity.created_at)}` : ""}
             </DialogDescription>
           </DialogHeader>
-          <pre className="max-h-[320px] overflow-auto rounded border border-neutral-800 bg-black/50 p-3 font-mono text-[11px] leading-relaxed text-neutral-400">
+          <pre className="max-h-[320px] overflow-auto rounded border border-neutral-800 bg-neutral-950/60 p-3 font-mono text-[11px] leading-relaxed text-neutral-400">
             {JSON.stringify(activity?.metadata ?? {}, null, 2)}
           </pre>
         </DialogContent>

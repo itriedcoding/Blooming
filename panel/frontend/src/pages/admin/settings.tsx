@@ -134,7 +134,7 @@ export default function AdminSettingsPage() {
               disabled={!rootAdmin || save.isPending}
               onClick={() => save.mutate()}
             >
-              {save.isPending ? <Spinner className="border-black/30 border-t-black" /> : <Save className="h-3.5 w-3.5" />}
+              {save.isPending ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : <Save className="h-3.5 w-3.5" />}
               Save settings
             </Button>
           </>

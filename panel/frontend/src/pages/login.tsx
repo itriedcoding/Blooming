@@ -49,10 +49,10 @@ export default function LoginPage() {
   const error = mutation.error instanceof ApiError ? mutation.error.message : null;
 
   return (
-    <div className="grid min-h-screen bg-[#08080a] lg:grid-cols-[1.05fr_1fr]">
+    <div className="grid min-h-screen bg-background lg:grid-cols-[1.05fr_1fr]">
       <div className="relative hidden flex-col justify-between overflow-hidden border-r border-neutral-900 p-10 lg:flex">
         <div className="panel-grid pointer-events-none absolute inset-0 opacity-60" />
-        <div className="pointer-events-none absolute -left-24 top-1/3 h-72 w-72 rounded-full bg-white/[0.03] blur-3xl" />
+        <div className="pointer-events-none absolute -left-24 top-1/3 h-72 w-72 rounded-full bg-primary/[0.04] blur-3xl" />
         <div className="relative">
           <Logo />
         </div>
@@ -74,7 +74,7 @@ export default function LoginPage() {
 
           <div className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-neutral-900 bg-neutral-900">
             {capabilities.map((item) => (
-              <div key={item.label} className="bg-[#08080a] p-3.5">
+              <div key={item.label} className="bg-background p-3.5">
                 <item.icon className="h-3.5 w-3.5 text-neutral-500" />
                 <div className="mt-2 text-[12px] font-medium text-neutral-200">{item.label}</div>
                 <div className="mt-0.5 text-[10.5px] leading-relaxed text-neutral-600">{item.detail}</div>
@@ -142,7 +142,7 @@ export default function LoginPage() {
 
               <Button type="submit" className="mt-1 w-full justify-between" disabled={mutation.isPending}>
                 <span>{mutation.isPending ? "Signing in…" : "Sign in"}</span>
-                {mutation.isPending ? <Spinner className="border-black/30 border-t-black" /> : <ArrowRight className="h-4 w-4" />}
+                {mutation.isPending ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : <ArrowRight className="h-4 w-4" />}
               </Button>
             </form>
 

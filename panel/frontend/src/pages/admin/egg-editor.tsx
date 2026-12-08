@@ -352,7 +352,7 @@ export default function EggEditorPage() {
                       does not model.
                     </DialogDescription>
                   </DialogHeader>
-                  <pre className="max-h-[520px] overflow-auto rounded border border-neutral-800 bg-black/60 p-3 font-mono text-[11px] leading-relaxed text-neutral-400">
+                  <pre className="max-h-[520px] overflow-auto rounded border border-neutral-800 bg-neutral-950/70 p-3 font-mono text-[11px] leading-relaxed text-neutral-400">
                     {JSON.stringify(detail.raw, null, 2)}
                   </pre>
                   <DialogFooter>
@@ -380,7 +380,7 @@ export default function EggEditorPage() {
                 }
               />
               <Button type="submit" size="sm" disabled={save.isPending}>
-                {save.isPending ? <Spinner className="border-black/30 border-t-black" /> : <Save className="h-3.5 w-3.5" />}
+                {save.isPending ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : <Save className="h-3.5 w-3.5" />}
                 Save changes
               </Button>
             </>

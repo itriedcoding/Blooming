@@ -270,7 +270,7 @@ export default function AdminUsersPage() {
                   <TableCell>
                     <Link
                       to={`/admin/servers?owner=${user.id}`}
-                      className="tabular text-[12px] text-neutral-400 hover:text-white hover:underline"
+                      className="tabular text-[12px] text-neutral-400 hover:text-neutral-50 hover:underline"
                     >
                       {user.server_count ?? 0} / {user.server_limit}
                     </Link>
@@ -360,7 +360,7 @@ export default function AdminUsersPage() {
               disabled={submitting || !form.username.trim() || !form.email.trim() || !form.password}
               onClick={() => createUser.mutate()}
             >
-              {createUser.isPending ? <Spinner className="border-black/30 border-t-black" /> : null}
+              {createUser.isPending ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : null}
               Create user
             </Button>
           </DialogFooter>
@@ -396,7 +396,7 @@ export default function AdminUsersPage() {
                 if (editing) updateUser.mutate(editing);
               }}
             >
-              {updateUser.isPending ? <Spinner className="border-black/30 border-t-black" /> : null}
+              {updateUser.isPending ? <Spinner className="border-primary-foreground/30 border-t-primary-foreground" /> : null}
               Save changes
             </Button>
           </DialogFooter>
