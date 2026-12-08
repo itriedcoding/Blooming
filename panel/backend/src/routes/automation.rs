@@ -126,7 +126,9 @@ async fn clear_history(
         &ip,
     )
     .await;
-    Ok(Json(helpers::ok(json!({ "removed": result.rows_affected() }))))
+    Ok(Json(helpers::ok(
+        json!({ "removed": result.rows_affected() }),
+    )))
 }
 
 #[derive(Debug, FromRow, serde::Serialize)]
@@ -190,7 +192,9 @@ async fn create_snippet(
     .fetch_one(&state.db)
     .await?;
     if exists {
-        return Err(ApiError::conflict("a snippet with that name already exists"));
+        return Err(ApiError::conflict(
+            "a snippet with that name already exists",
+        ));
     }
     let snippet = sqlx::query_as::<_, Snippet>(
         "insert into server_command_snippets (server_id, name, command, created_by)
@@ -254,7 +258,9 @@ async fn update_snippet(
     .fetch_one(&state.db)
     .await?;
     if clash {
-        return Err(ApiError::conflict("a snippet with that name already exists"));
+        return Err(ApiError::conflict(
+            "a snippet with that name already exists",
+        ));
     }
     let updated = sqlx::query_as::<_, Snippet>(
         "update server_command_snippets
@@ -510,12 +516,11 @@ async fn apply_preset(
         }
     }
 
-    let (port, ip): (i32, String) = sqlx::query_as(
-        "select port, ip from allocations where id = $1",
-    )
-    .bind(access.server.allocation_id)
-    .fetch_one(&state.db)
-    .await?;
+    let (port, ip): (i32, String) =
+        sqlx::query_as("select port, ip from allocations where id = $1")
+            .bind(access.server.allocation_id)
+            .fetch_one(&state.db)
+            .await?;
 
     let ctx = RenderContext {
         environment: &values,
@@ -783,7 +788,9 @@ async fn prune_backups(
         &ip,
     )
     .await;
-    Ok(Json(helpers::ok(json!({ "removed": removed, "kept": kept }))))
+    Ok(Json(helpers::ok(
+        json!({ "removed": removed, "kept": kept }),
+    )))
 }
 
 // ---------------------------------------------------------------------------

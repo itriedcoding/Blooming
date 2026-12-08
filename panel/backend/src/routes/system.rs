@@ -30,7 +30,10 @@ pub fn routes() -> Router<AppState> {
             post(revoke_user_sessions),
         )
         .route("/admin/plans", get(list_plans).post(create_plan))
-        .route("/admin/plans/{id}", axum::routing::patch(update_plan).delete(delete_plan))
+        .route(
+            "/admin/plans/{id}",
+            axum::routing::patch(update_plan).delete(delete_plan),
+        )
         .route("/admin/plans/{id}/apply", post(apply_plan))
 }
 
@@ -48,10 +51,7 @@ struct FleetRow {
     online_servers: i64,
 }
 
-async fn system_status(
-    State(state): State<AppState>,
-    auth: AuthedUser,
-) -> ApiResult<Json<Value>> {
+async fn system_status(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Json<Value>> {
     auth.require_admin()?;
 
     let started = Instant::now();
@@ -71,11 +71,10 @@ async fn system_status(
     .fetch_one(&state.db)
     .await?;
 
-    let job_counts = sqlx::query_as::<_, (String, i64)>(
-        "select status, count(*) from jobs group by status",
-    )
-    .fetch_all(&state.db)
-    .await?;
+    let job_counts =
+        sqlx::query_as::<_, (String, i64)>("select status, count(*) from jobs group by status")
+            .fetch_all(&state.db)
+            .await?;
     let mut jobs = std::collections::HashMap::new();
     for (status, count) in job_counts {
         jobs.insert(status, count);
@@ -141,10 +140,7 @@ async fn system_status(
     let nodes: Vec<Value> = fleet
         .into_iter()
         .map(|row| {
-            let (reachable, latency_ms) = probes
-                .get(&row.id)
-                .copied()
-                .unwrap_or((false, None));
+            let (reachable, latency_ms) = probes.get(&row.id).copied().unwrap_or((false, None));
             json!({
                 "id": row.id,
                 "name": row.name,
@@ -229,13 +225,16 @@ async fn list_jobs(
         )));
     }
 
-    let filter = if status.is_empty() { None } else { Some(status) };
-    let total: i64 = sqlx::query_scalar(
-        "select count(*) from jobs where ($1::text is null or status = $1)",
-    )
-    .bind(&filter)
-    .fetch_one(&state.db)
-    .await?;
+    let filter = if status.is_empty() {
+        None
+    } else {
+        Some(status)
+    };
+    let total: i64 =
+        sqlx::query_scalar("select count(*) from jobs where ($1::text is null or status = $1)")
+            .bind(&filter)
+            .fetch_one(&state.db)
+            .await?;
 
     let jobs = sqlx::query_as::<_, JobRow>(
         "select id, kind, status, attempts, error, available_at, created_at, updated_at
@@ -269,9 +268,7 @@ async fn retry_job(
     .execute(&state.db)
     .await?;
     if updated.rows_affected() == 0 {
-        return Err(ApiError::conflict(
-            "only a failed job can be retried",
-        ));
+        return Err(ApiError::conflict("only a failed job can be retried"));
     }
     state.job_notify.notify_one();
 
@@ -348,11 +345,13 @@ async fn purge_audit(
             "retention must be between 7 and 3650 days",
         ));
     }
-    let removed = sqlx::query("delete from audit_logs where created_at < now() - make_interval(days => $1::int)")
-        .bind(request.days as i32)
-        .execute(&state.db)
-        .await?
-        .rows_affected();
+    let removed = sqlx::query(
+        "delete from audit_logs where created_at < now() - make_interval(days => $1::int)",
+    )
+    .bind(request.days as i32)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
 
     let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
     helpers::audit(
@@ -424,10 +423,7 @@ const PLAN_COLUMNS: &str = "
     (select count(*) from users u where u.plan_id = p.id)::bigint as assigned
 ";
 
-async fn list_plans(
-    State(state): State<AppState>,
-    auth: AuthedUser,
-) -> ApiResult<Json<Value>> {
+async fn list_plans(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Json<Value>> {
     auth.require_admin()?;
     let plans = sqlx::query_as::<_, PlanRow>(&format!(
         "select {PLAN_COLUMNS} from resource_plans p order by p.name"

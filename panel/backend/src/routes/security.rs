@@ -187,7 +187,8 @@ fn recovery_codes(row: &TwoFactorRow) -> Vec<String> {
 
 fn secret_bytes(encryptor: &Encryptor, row: &TwoFactorRow) -> ApiResult<Vec<u8>> {
     let secret = encryptor.decrypt(&row.secret_enc)?;
-    base32_decode(&secret).ok_or_else(|| ApiError::internal("stored two factor secret is corrupted"))
+    base32_decode(&secret)
+        .ok_or_else(|| ApiError::internal("stored two factor secret is corrupted"))
 }
 
 /// Verifies a login second factor: either a live TOTP code or a recovery code
@@ -198,7 +199,10 @@ pub async fn verify_login(
     user_id: Uuid,
     code: &str,
 ) -> ApiResult<bool> {
-    let Some(row) = load_two_factor(db, user_id).await?.filter(|row| row.enabled) else {
+    let Some(row) = load_two_factor(db, user_id)
+        .await?
+        .filter(|row| row.enabled)
+    else {
         return Ok(true);
     };
 
@@ -243,10 +247,7 @@ pub async fn verify_login(
 // Two factor endpoints
 // ---------------------------------------------------------------------------
 
-async fn status(
-    State(state): State<AppState>,
-    auth: AuthedUser,
-) -> ApiResult<Json<Value>> {
+async fn status(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Json<Value>> {
     let row = load_two_factor(&state.db, auth.user.id).await?;
     let remaining = row
         .as_ref()
@@ -282,7 +283,9 @@ async fn start(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Jso
     )
     .bind(auth.user.id)
     .bind(encrypted)
-    .bind(Value::Array(hashes.into_iter().map(Value::String).collect()))
+    .bind(Value::Array(
+        hashes.into_iter().map(Value::String).collect(),
+    ))
     .execute(&state.db)
     .await?;
 
@@ -319,7 +322,9 @@ async fn confirm(
     }
     let code = normalize_totp(&request.code);
     if !verify_totp(&secret_bytes(&state.encryptor, &row)?, &code, Utc::now()) {
-        return Err(ApiError::validation("the code is not valid; check your authenticator"));
+        return Err(ApiError::validation(
+            "the code is not valid; check your authenticator",
+        ));
     }
 
     sqlx::query(
@@ -363,7 +368,9 @@ async fn disable(
         .execute(&state.db)
         .await?;
     if result.rows_affected() == 0 {
-        return Err(ApiError::conflict("two factor authentication is not enabled"));
+        return Err(ApiError::conflict(
+            "two factor authentication is not enabled",
+        ));
     }
 
     helpers::audit(
@@ -417,11 +424,15 @@ async fn regenerate(
     }
 
     let (codes, hashes) = generate_recovery_codes();
-    sqlx::query("update user_two_factor set recovery_codes = $1, updated_at = now() where user_id = $2")
-        .bind(Value::Array(hashes.into_iter().map(Value::String).collect()))
-        .bind(auth.user.id)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "update user_two_factor set recovery_codes = $1, updated_at = now() where user_id = $2",
+    )
+    .bind(Value::Array(
+        hashes.into_iter().map(Value::String).collect(),
+    ))
+    .bind(auth.user.id)
+    .execute(&state.db)
+    .await?;
 
     Ok(Json(helpers::ok(json!({ "recovery_codes": codes }))))
 }
@@ -512,10 +523,7 @@ fn default_preferences() -> Map<String, Value> {
         .collect()
 }
 
-async fn preferences(
-    State(state): State<AppState>,
-    auth: AuthedUser,
-) -> ApiResult<Json<Value>> {
+async fn preferences(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Json<Value>> {
     let stored: Option<Value> =
         sqlx::query_scalar("select events from notification_preferences where user_id = $1")
             .bind(auth.user.id)

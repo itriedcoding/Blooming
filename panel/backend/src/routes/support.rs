@@ -30,11 +30,11 @@ pub fn routes() -> Router<AppState> {
             post(dismiss_announcement),
         )
         .route("/client/notifications", get(list_notifications))
-        .route("/client/notifications/read-all", post(read_all_notifications))
         .route(
-            "/client/notifications/{id}/read",
-            post(read_notification),
+            "/client/notifications/read-all",
+            post(read_all_notifications),
         )
+        .route("/client/notifications/{id}/read", post(read_notification))
         .route("/client/notifications/{id}", delete(delete_notification))
         .route("/admin/tickets", get(admin_list_tickets))
         .route(
@@ -44,7 +44,10 @@ pub fn routes() -> Router<AppState> {
                 .delete(delete_ticket),
         )
         .route("/admin/tickets/{uuid}/replies", post(admin_reply))
-        .route("/admin/announcements", get(admin_list_announcements).post(create_announcement))
+        .route(
+            "/admin/announcements",
+            get(admin_list_announcements).post(create_announcement),
+        )
         .route(
             "/admin/announcements/{id}",
             patch(update_announcement).delete(delete_announcement),
@@ -219,8 +222,15 @@ fn one_of(value: &str, allowed: &[&str], field: &str) -> ApiResult<String> {
     }
 }
 
-fn optional_one_of(value: Option<&String>, allowed: &[&str], field: &str) -> ApiResult<Option<String>> {
-    match value.map(|value| value.trim()).filter(|value| !value.is_empty()) {
+fn optional_one_of(
+    value: Option<&String>,
+    allowed: &[&str],
+    field: &str,
+) -> ApiResult<Option<String>> {
+    match value
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+    {
         Some(value) => Ok(Some(one_of(value, allowed, field)?)),
         None => Ok(None),
     }
@@ -391,7 +401,12 @@ async fn create_ticket(
     let priority = optional_one_of(request.priority.as_ref(), &TICKET_PRIORITIES, "priority")?
         .unwrap_or_else(|| "normal".to_string());
 
-    let server_id = match request.server_uuid.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+    let server_id = match request
+        .server_uuid
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
         Some(value) => {
             let uuid = Uuid::parse_str(value)
                 .map_err(|_| ApiError::validation("server_id is not a valid UUID"))?;
@@ -444,11 +459,7 @@ async fn create_ticket(
     notify_admins(
         &state.db,
         &format!("New ticket: {subject}"),
-        &format!(
-            "{} opened a {} priority ticket.",
-            author,
-            priority.as_str()
-        ),
+        &format!("{} opened a {} priority ticket.", author, priority.as_str()),
         Some("/admin/support"),
     )
     .await;
@@ -525,7 +536,11 @@ async fn reply_to_ticket(
     notify_admins(
         &state.db,
         &format!("Reply on: {}", ticket.subject),
-        &format!("{} replied to ticket #{}", display_name(&auth.user), &ticket.uuid.to_string()[..8]),
+        &format!(
+            "{} replied to ticket #{}",
+            display_name(&auth.user),
+            &ticket.uuid.to_string()[..8]
+        ),
         Some("/admin/support"),
     )
     .await;
@@ -603,10 +618,11 @@ async fn dismiss_announcement(
     Path(id): Path<String>,
 ) -> ApiResult<Json<Value>> {
     let id = Uuid::parse_str(&id).map_err(|_| ApiError::not_found("announcement not found"))?;
-    let exists: bool = sqlx::query_scalar("select exists (select 1 from announcements where id = $1)")
-        .bind(id)
-        .fetch_one(&state.db)
-        .await?;
+    let exists: bool =
+        sqlx::query_scalar("select exists (select 1 from announcements where id = $1)")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
     if !exists {
         return Err(ApiError::not_found("announcement not found"));
     }
@@ -679,12 +695,13 @@ async fn read_notification(
     .execute(&state.db)
     .await?;
     if result.rows_affected() == 0 {
-        let exists: bool =
-            sqlx::query_scalar("select exists (select 1 from notifications where id = $1 and user_id = $2)")
-                .bind(id)
-                .bind(auth.user.id)
-                .fetch_one(&state.db)
-                .await?;
+        let exists: bool = sqlx::query_scalar(
+            "select exists (select 1 from notifications where id = $1 and user_id = $2)",
+        )
+        .bind(id)
+        .bind(auth.user.id)
+        .fetch_one(&state.db)
+        .await?;
         if !exists {
             return Err(ApiError::not_found("notification not found"));
         }
@@ -702,7 +719,9 @@ async fn read_all_notifications(
     .bind(auth.user.id)
     .execute(&state.db)
     .await?;
-    Ok(Json(helpers::ok(json!({ "updated": result.rows_affected() }))))
+    Ok(Json(helpers::ok(
+        json!({ "updated": result.rows_affected() }),
+    )))
 }
 
 async fn delete_notification(
@@ -731,10 +750,7 @@ async fn admin_list_tickets(
     let status = ticket_filter(query.status.as_ref())?;
     let priority = optional_one_of(query.priority.as_ref(), &TICKET_PRIORITIES, "priority")?
         .unwrap_or_default();
-    let search = format!(
-        "%{}%",
-        query.search.as_deref().unwrap_or_default().trim()
-    );
+    let search = format!("%{}%", query.search.as_deref().unwrap_or_default().trim());
 
     let total: i64 = sqlx::query_scalar(
         "select count(*) from tickets t join users u on u.id = t.user_id
@@ -864,10 +880,11 @@ async fn update_ticket(
         Some(value) => {
             let id = Uuid::parse_str(value)
                 .map_err(|_| ApiError::validation("assigned_to is not a valid UUID"))?;
-            let exists: bool = sqlx::query_scalar("select exists (select 1 from users where id = $1)")
-                .bind(id)
-                .fetch_one(&state.db)
-                .await?;
+            let exists: bool =
+                sqlx::query_scalar("select exists (select 1 from users where id = $1)")
+                    .bind(id)
+                    .fetch_one(&state.db)
+                    .await?;
             if !exists {
                 return Err(ApiError::validation("assigned_to user does not exist"));
             }

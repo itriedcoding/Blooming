@@ -33,10 +33,7 @@ pub fn routes() -> Router<AppState> {
             "/client/servers/{uuid}/database-hosts",
             get(list_hosts_for_client),
         )
-        .route(
-            "/admin/database-hosts",
-            get(list_hosts).post(create_host),
-        )
+        .route("/admin/database-hosts", get(list_hosts).post(create_host))
         .route(
             "/admin/database-hosts/{id}",
             axum::routing::patch(update_host).delete(delete_host),
@@ -146,7 +143,9 @@ fn validate_remote(remote: &str) -> ApiResult<String> {
 fn validate_host_address(host: &str, port: i32) -> ApiResult<()> {
     let trimmed = host.trim();
     if trimmed.is_empty() || trimmed.len() > 255 || trimmed.split_whitespace().count() != 1 {
-        return Err(ApiError::validation("a single valid hostname or address is required"));
+        return Err(ApiError::validation(
+            "a single valid hostname or address is required",
+        ));
     }
     if !(1..=65535).contains(&port) {
         return Err(ApiError::validation("port must be between 1 and 65535"));
@@ -314,7 +313,12 @@ async fn create_database(
     let remote = validate_remote(request.remote.as_deref().unwrap_or("%"))?;
 
     // Allocate a free database name on the host. An explicit name must be unique.
-    let name = match request.name.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+    let name = match request
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
         Some(value) => {
             let name = validate_database_name(value)?;
             let taken: bool = sqlx::query_scalar(
@@ -442,11 +446,7 @@ async fn create_database(
     ))
 }
 
-async fn database_for(
-    state: &AppState,
-    server_id: Uuid,
-    id: &str,
-) -> ApiResult<ClientDatabaseRow> {
+async fn database_for(state: &AppState, server_id: Uuid, id: &str) -> ApiResult<ClientDatabaseRow> {
     let id = Uuid::parse_str(id).map_err(|_| ApiError::not_found("database not found"))?;
     sqlx::query_as::<_, ClientDatabaseRow>(
         "select d.id, d.uuid, d.name, d.username, d.password_enc, d.remote, d.created_at,
@@ -590,7 +590,9 @@ async fn create_host(
     validate_host_address(&host, port)?;
     let username = request.username.unwrap_or_default().trim().to_string();
     if username.len() > 64 {
-        return Err(ApiError::validation("username must be at most 64 characters"));
+        return Err(ApiError::validation(
+            "username must be at most 64 characters",
+        ));
     }
     let max_databases = request.max_databases.unwrap_or(100);
     if !(0..=100_000).contains(&max_databases) {
@@ -700,7 +702,9 @@ async fn update_host(
         None => existing.username.clone(),
     };
     if username.len() > 64 {
-        return Err(ApiError::validation("username must be at most 64 characters"));
+        return Err(ApiError::validation(
+            "username must be at most 64 characters",
+        ));
     }
     let max_databases = request.max_databases.unwrap_or(existing.max_databases);
     if !(0..=100_000).contains(&max_databases) {

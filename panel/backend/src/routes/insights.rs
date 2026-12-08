@@ -29,7 +29,10 @@ pub fn routes() -> Router<AppState> {
         .route("/client/servers/{uuid}/insights", get(insights))
         .route("/client/servers/{uuid}/health", get(health))
         .route("/client/servers/{uuid}/alerts", get(list_alerts))
-        .route("/client/servers/{uuid}/alerts/{metric}", put(save_alert).delete(delete_alert))
+        .route(
+            "/client/servers/{uuid}/alerts/{metric}",
+            put(save_alert).delete(delete_alert),
+        )
         .route(
             "/client/servers/{uuid}/alerts/events/{id}/acknowledge",
             post(acknowledge_event),
@@ -202,10 +205,12 @@ async fn sample_once(state: &AppState) -> ApiResult<usize> {
                 .bind(&message)
                 .execute(&state.db)
                 .await?;
-                sqlx::query("update server_alert_rules set last_triggered_at = now() where id = $1")
-                    .bind(rule.id)
-                    .execute(&state.db)
-                    .await?;
+                sqlx::query(
+                    "update server_alert_rules set last_triggered_at = now() where id = $1",
+                )
+                .bind(rule.id)
+                .execute(&state.db)
+                .await?;
                 rule.last_triggered_at = Some(Utc::now());
 
                 let link = format!("/servers/{}/insights", server.uuid);
@@ -216,7 +221,12 @@ async fn sample_once(state: &AppState) -> ApiResult<usize> {
                 .bind(server.owner_id)
                 .bind(format!(
                     "Alert on {}",
-                    server.uuid.to_string().split('-').next().unwrap_or("server")
+                    server
+                        .uuid
+                        .to_string()
+                        .split('-')
+                        .next()
+                        .unwrap_or("server")
                 ))
                 .bind(&message)
                 .bind(link)
@@ -420,7 +430,12 @@ async fn health(
             } else {
                 ("pass", format!("{} is accepting workloads", node.name))
             };
-            checks.push(check("node_maintenance", "Node availability", status, detail));
+            checks.push(check(
+                "node_maintenance",
+                "Node availability",
+                status,
+                detail,
+            ));
 
             let reachable = tokio::time::timeout(Duration::from_secs(6), async {
                 NodeClient::new(&state, node.clone()).await?.system().await
@@ -437,7 +452,12 @@ async fn health(
                 Ok(Err(err)) => ("fail", err.detail),
                 Err(_) => ("fail", "Daemon did not respond within 6s".to_string()),
             };
-            checks.push(check("node_reachable", "Daemon connectivity", status, detail));
+            checks.push(check(
+                "node_reachable",
+                "Daemon connectivity",
+                status,
+                detail,
+            ));
         }
         Err(_) => checks.push(check(
             "node_reachable",
@@ -514,12 +534,11 @@ async fn health(
         )),
     }
 
-    let last_activity: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "select max(created_at) from server_activities where server_id = $1",
-    )
-    .bind(access.server.id)
-    .fetch_one(&state.db)
-    .await?;
+    let last_activity: Option<DateTime<Utc>> =
+        sqlx::query_scalar("select max(created_at) from server_activities where server_id = $1")
+            .bind(access.server.id)
+            .fetch_one(&state.db)
+            .await?;
     checks.push(check(
         "activity",
         "Recent activity",

@@ -123,7 +123,12 @@ async fn login(
     }
 
     if crate::routes::security::two_factor_enabled(&state.db, user.id).await? {
-        let code = request.totp.as_deref().map(str::trim).unwrap_or("").to_string();
+        let code = request
+            .totp
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
         if code.is_empty() {
             return Err(ApiError::new(
                 StatusCode::UNAUTHORIZED,
@@ -131,13 +136,8 @@ async fn login(
                 "two factor code required",
             ));
         }
-        if !crate::routes::security::verify_login(
-            &state.db,
-            &state.encryptor,
-            user.id,
-            &code,
-        )
-        .await?
+        if !crate::routes::security::verify_login(&state.db, &state.encryptor, user.id, &code)
+            .await?
         {
             helpers::audit(
                 &state.db,
