@@ -123,12 +123,14 @@ jobs:
           tar -czf "dist/blooming-docs.tar.gz" -C dist/docs .
 
           ( cd dist && sha256sum ./*.tar.gz > SHA256SUMS.txt )
-          tar -tzf "dist/blooming-panel-${TARGET}.tar.gz" | grep -qx "./blooming-panel"
-          tar -tzf "dist/blooming-panel-${TARGET}.tar.gz" | grep -qx "./panel-update"
-          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -qx "./blooming-daemon"
-          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -qx "./daemon-update"
-          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -qx "./blooming-daemon-update.service"
-          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -qx "./blooming-daemon-update.timer"
+          # Do not use grep -q here: it exits before tar finishes, and pipefail
+          # then reports tar's SIGPIPE as a packaging failure.
+          tar -tzf "dist/blooming-panel-${TARGET}.tar.gz" | grep -x "./blooming-panel" >/dev/null
+          tar -tzf "dist/blooming-panel-${TARGET}.tar.gz" | grep -x "./panel-update" >/dev/null
+          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -x "./blooming-daemon" >/dev/null
+          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -x "./daemon-update" >/dev/null
+          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -x "./blooming-daemon-update.service" >/dev/null
+          tar -tzf "dist/blooming-daemon-${TARGET}.tar.gz" | grep -x "./blooming-daemon-update.timer" >/dev/null
           cat dist/SHA256SUMS.txt
 
       - name: Upload workflow artifact
