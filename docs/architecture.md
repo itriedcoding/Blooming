@@ -67,12 +67,17 @@ panel re-synchronises every server on startup and whenever a node reconnects.
 ## Data model
 
 ```
-users ──< sessions, api_keys, servers (owner), server_subusers
+users ──< sessions, api_keys, servers (owner), server_subusers, notifications
 nodes ──< allocations ──1 servers
 egg_categories/egg_collections ──< eggs ──< servers
-servers ──< server_variables, server_activities, backups, schedules ──< schedule_tasks
+servers ──< server_variables, server_activities, backups, schedules ──< schedule_tasks, schedule_runs
+servers ──< server_webhooks ──< server_webhook_deliveries
+servers ──< server_metric_samples, server_alert_rules, server_alert_events
+servers ──< server_command_history, server_command_snippets, server_startup_presets, server_policies
+database_hosts ──< server_databases
+tickets ──< ticket_replies; ticket_canned_responses
+jobs, audit_logs, settings, resource_plans, announcements, user_two_factor
 servers ──1 primary allocation (servers.allocation_id), allocations.server_id for secondaries
-jobs, audit_logs, settings
 ```
 
 Notable invariants enforced by the schema:
@@ -316,8 +321,8 @@ daemon receives a flat `environment` map.
 - CSRF: state-changing requests require `Content-Type: application/json` and,
   when `Origin` is present, a same-origin match. Session cookies are
   `SameSite=Strict`. WebSocket upgrades validate `Origin` too.
-- Rate limiting: login (5/min/IP), sftp auth (10/min/IP), general API
-  (600/min/session) through Redis counters with an in-process fallback.
+- Rate limiting: login (8/min/IP) and SFTP authentication (20/min per node and
+  username) through Redis counters with an in-process fallback.
 - Node transport: TLS with certificate fingerprint pinning. Docker socket is
   only ever opened by the daemon process on localhost; it is never exposed over
   the network, and the panel never talks to Docker.
@@ -333,7 +338,7 @@ daemon receives a flat `environment` map.
 
 | Component | Idle target | Mechanism |
 | --- | --- | --- |
-| `blooming-panel` | < 60 MB RSS | single process, pooled DB, no ORM, 8 MiB body cap |
+| `blooming-panel` | < 60 MB RSS | single process, pooled DB, no ORM, 16 MiB body cap |
 | `blooming-daemon` | < 50 MB RSS | no per-server tasks while idle, one stats task per server only while a console/stats socket is open |
 | Frontend bundle | < 450 KB gzip initial | route-level code splitting, no UI framework runtime |
 

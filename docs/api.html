@@ -29,6 +29,7 @@
 <div class="sidebar-overlay"></div>
 <aside class="sidebar" aria-label="Documentation navigation">
   <div class="sidebar-search"><input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation"></div>
+  <div class="sidebar-empty">No matching pages</div>
   <div class="sidebar-group" data-group="start">
     <div class="sidebar-title">Getting started</div>
     <a href="index.html" data-nav="index">Introduction</a>
@@ -72,10 +73,15 @@
         <li><a href="#errors">Errors and rate limits</a></li>
         <li><a href="#account">Account and keys</a></li>
         <li><a href="#client">Client servers</a></li>
+        <li><a href="#search">Global search</a></li>
         <li><a href="#power">Power and console</a></li>
         <li><a href="#files">File manager</a></li>
         <li><a href="#backups">Backups</a></li>
         <li><a href="#schedules">Schedules</a></li>
+        <li><a href="#automation">Automation</a></li>
+        <li><a href="#monitoring">Monitoring and alerts</a></li>
+        <li><a href="#support">Support and notifications</a></li>
+        <li><a href="#security">Account security</a></li>
         <li><a href="#allocations">Network allocations</a></li>
         <li><a href="#admin">Administration</a></li>
         <li><a href="#eggs">Egg endpoints</a></li>
@@ -89,7 +95,7 @@
       <li>Base URL: <code>https://panel.example.com/api</code>.</li>
       <li>Requests and responses are JSON unless a route streams bytes. Mutations require <code>Content-Type: application/json</code>.</li>
       <li>All identifiers in paths are UUIDs except server <code>uuid_short</code>, used for SFTP usernames.</li>
-      <li>Collections return <code>{ "data": [ ... ], "meta": { "page": 1, "per_page": 50, "total": 42 } }</code>; single resources return the object directly.</li>
+      <li>Paginated collections return <code>{ "data": [ ... ], "meta": { "page": 1, "per_page": 50, "total": 42, "pages": 1 } }</code>; other lists return <code>{ "data": [ ... ] }</code>. Single resources return the object directly.</li>
       <li>Timestamps are ISO 8601 UTC. Sizes are bytes. Durations are seconds.</li>
       <li>Server state is one of <code>installing</code>, <code>offline</code>, <code>starting</code>, <code>running</code>, <code>stopping</code>, <code>suspended</code>.</li>
     </ul>
@@ -97,7 +103,10 @@
     <h3 id="health">Health</h3>
     <div class="endpoint">
       <div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/health</span><span class="endpoint-desc">unauthenticated liveness</span></div>
-      <div class="endpoint-body"><div class="code" data-lang="json"><pre><code>{ "status": "ok", "version": "1.0.3", "database": "ok", "cache": "ok" }</code></pre></div></div>
+      <div class="endpoint-body">
+        <div class="code" data-lang="json"><pre><code>{ "status": "ok", "version": "1.0.3", "uptime_seconds": 3600, "database": true, "redis": true }</code></pre></div>
+        <p>Returns <code>503</code> with <code>status: "degraded"</code> when the database is unreachable. <code>redis</code> is <code>false</code> when the cache falls back to memory.</p>
+      </div>
     </div>
 
     <h2 id="auth">Authentication</h2>
@@ -109,21 +118,25 @@
     <div class="endpoint">
       <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/auth/login</span><span class="endpoint-desc">start a session</span></div>
       <div class="endpoint-body">
-        <p>Body: <code>{ "email": "admin@example.com", "password": "…" }</code>. Returns the user and a cookie. Fails with <code>429</code> after five attempts per minute from one address.</p>
+        <p>Body: <code>{ "email": "admin@example.com", "password": "…" }</code>. <code>username</code> is accepted in place of <code>email</code>. Returns the user and a session cookie. Fails with <code>429</code> after eight attempts per minute from one address. When two-factor authentication is enabled, add <code>"totp": "123456"</code> or a recovery code; a missing code returns <code>401 TwoFactorRequired</code> and a wrong code returns <code>401 TwoFactorInvalid</code>.</p>
         <div class="code" data-lang="json"><pre><code>{
-  "user": {
-    "id": "0c3f...", "uuid": "b71e...", "username": "admin",
-    "email": "admin@example.com", "name_first": "Ada", "name_last": "Lovelace",
-    "root_admin": true, "is_admin": true, "suspended": false,
-    "server_limit": 25, "created_at": "2026-01-04T10:12:31Z"
-  },
-  "permissions": ["admin.users.read", "admin.nodes.write", "admin.eggs.write"]
+  "data": {
+    "user": {
+      "id": "0c3f...", "uuid": "b71e...", "username": "admin",
+      "email": "admin@example.com", "name_first": "Ada", "name_last": "Lovelace",
+      "is_admin": true, "root_admin": true, "suspended": false,
+      "server_limit": 25, "memory_limit_mb": null, "disk_limit_mb": null,
+      "cpu_limit": null, "created_at": "2026-01-04T10:12:31Z",
+      "updated_at": "2026-01-04T10:12:31Z"
+    },
+    "permissions": { "admin": true, "root_admin": true }
+  }
 }</code></pre></div>
       </div>
     </div>
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/auth/logout</span><span class="endpoint-desc">revoke the current session</span></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/auth/me</span><span class="endpoint-desc">current user and permissions</span></div></div>
-    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/auth/password</span><span class="endpoint-desc">change password</span></div><div class="endpoint-body"><p>Body: <code>{ "current_password": "…", "new_password": "…", "revoke_other_sessions": true }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/auth/password</span><span class="endpoint-desc">change password</span></div><div class="endpoint-body"><p>Body: <code>{ "current_password": "…", "new_password": "…" }</code>; the new password must be at least 8 characters. Other sessions are revoked automatically. <code>POST /api/client/account/password</code> is an alias.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/auth/sessions</span><span class="endpoint-desc">list active sessions</span></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/auth/sessions/{session_id}</span><span class="endpoint-desc">revoke one session</span></div></div>
 
@@ -148,7 +161,7 @@
         </tbody>
       </table>
     </div>
-    <p>Limits: login <code>5/min/IP</code>, SFTP authentication <code>10/min/IP</code>, general authenticated API <code>600/min/session</code>, uploads one at a time per server. Limits are enforced in Redis when configured, otherwise in-process.</p>
+    <p>Limits: login <code>8/min/IP</code> and SFTP authentication <code>20/min</code> per node and username. Both return <code>429</code> when exceeded. Limits are enforced in Redis when configured, otherwise in-process.</p>
     <p>State-changing cookie requests must be same-origin and JSON. Cross-origin requests with a foreign <code>Origin</code> header are rejected with <code>403</code>.</p>
 
     <h2 id="account">Account and keys</h2>
@@ -198,9 +211,27 @@
 }</code></pre></div>
     </div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/activity</span><span class="endpoint-desc">activity log</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/activity/export</span><span class="endpoint-desc">activity log as CSV</span></div><div class="endpoint-body"><p>Requires <code>activity.read</code>. Returns the newest 10,000 events in chronological order as <code>text/csv</code> with the header <code>id,created_at,event,user,ip,metadata</code>.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/startup</span><span class="endpoint-desc">startup and variables</span></div><div class="endpoint-body"><p>Returns the startup command template, the rendered command, and each variable with <code>env_variable</code>, <code>value</code>, <code>user_viewable</code> and <code>user_editable</code>.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method put">PUT</span><span class="endpoint-path">/api/client/servers/{uuid}/startup</span><span class="endpoint-desc">update variables</span></div><div class="endpoint-body"><p>Body: <code>{ "variables": { "SERVER_JARFILE": "paper.jar", "VIEW_DISTANCE": "10" } }</code>. Only variables that are both visible and editable may change. The server is recreated on its next start.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/startup/snapshot</span><span class="endpoint-desc">export startup snapshot</span></div><div class="endpoint-body"><p>Requires <code>startup.read</code>. Returns <code>{ "data": { "version": 1, "exported_at", "server": { "name", "uuid_short" }, "egg": { "name" }, "startup", "image", "environment" } }</code>. Only variables visible to users are included.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method put">PUT</span><span class="endpoint-path">/api/client/servers/{uuid}/startup/snapshot</span><span class="endpoint-desc">import startup snapshot</span></div><div class="endpoint-body"><p>Requires <code>startup.update</code>. Body: <code>{ "version": 1, "environment": { "SERVER_JARFILE": "paper.jar" }, "image": "…" }</code>; <code>version</code> and <code>image</code> are optional. Changed variables must be user editable; unchanged read-only values from an export are accepted. Unknown variables, changed non-editable values, non-string values, missing required values, unresolved placeholders and images outside the egg are rejected with <code>422</code>. A suspended or still-installing server returns <code>409</code>. Returns <code>{ "data": { "startup", "image", "changed" }, "meta": { "node_sync" } }</code>.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/sftp</span><span class="endpoint-desc">SFTP connection details</span></div><div class="endpoint-body"><div class="code" data-lang="json"><pre><code>{ "host": "node-01.example.com", "port": 2022, "username": "a1b2c3d4", "server_uuid": "0a1b2c3d-..." }</code></pre></div></div></div>
+
+    <h2 id="search">Global search</h2>
+    <p>Matches servers the account owns or uses, plus tickets. Administrators also see all servers and can search users, eggs and nodes. The term must be at least two characters (capped at 100); <code>%</code> and <code>_</code> match literally.</p>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/search?q=paper</span><span class="endpoint-desc">search across resources</span></div><div class="endpoint-body">
+      <div class="code" data-lang="json"><pre><code>{
+  "data": {
+    "servers": [{ "uuid": "…", "name": "Survival", "status": "running", "suspended": false, "node_name": "node-01" }],
+    "tickets": [{ "uuid": "…", "subject": "Help", "status": "open", "owner_username": "ada" }],
+    "users": [{ "id": "…", "username": "ada", "email": "ada@example.com", "name": "Ada Lovelace" }],
+    "eggs": [{ "id": "…", "name": "Paper" }],
+    "nodes": [{ "id": "…", "name": "node-01", "fqdn": "node-01.example.com", "maintenance": false }]
+  }
+}</code></pre></div>
+      <p>Limits are 8 servers and 5 for each other group. <code>users</code>, <code>eggs</code> and <code>nodes</code> are empty for non-administrators; <code>tickets</code> contains only the account's own tickets unless the account is an administrator.</p>
+    </div></div>
 
     <h2 id="power">Power and console</h2>
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/power</span><span class="endpoint-desc">start / stop / restart / kill</span></div><div class="endpoint-body">
@@ -231,13 +262,14 @@
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/chmod</span><span class="endpoint-desc">change mode</span></div><div class="endpoint-body"><p>Body: <code>{ "path": "/start.sh", "mode": "0755" }</code>.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/compress</span><span class="endpoint-desc">create archive</span></div><div class="endpoint-body"><p>Body: <code>{ "files": ["/world", "/server.properties"], "name": "backup.tar.gz" }</code>.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/decompress</span><span class="endpoint-desc">extract archive</span></div><div class="endpoint-body"><p>Body: <code>{ "path": "/backup.tar.gz", "destination": "/" }</code>. Path traversal entries are rejected.</p></div></div>
-    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/upload?path=/plugins&amp;name=EssentialsX.jar</span><span class="endpoint-desc">stream an upload</span></div><div class="endpoint-body"><p>Raw body, streamed to the node without buffering. Send the file type as <code>Content-Type</code>. The panel enforces an 8 MiB JSON limit on other routes but no limit on uploads.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/files/upload?path=/plugins&amp;name=EssentialsX.jar</span><span class="endpoint-desc">stream an upload</span></div><div class="endpoint-body">  <p>Raw body, streamed to the node without buffering. Send the file type as <code>Content-Type</code>. The panel caps JSON bodies at 16 MiB (the file editor is limited to 8 MiB) and applies no limit to uploads.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/files/download?path=/world.zip</span><span class="endpoint-desc">stream a download</span></div></div>
 
     <h2 id="backups">Backups</h2>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/backups</span><span class="endpoint-desc">list backups</span></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/backups</span><span class="endpoint-desc">start a backup</span></div><div class="endpoint-body"><p>Body: <code>{ "name": "pre-update" }</code>. Returns <code>202</code> and a backup in <code>pending</code>; the daemon reports completion through the panel's remote endpoint.</p></div></div>
-    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/client/servers/{uuid}/backups/{backup}</span><span class="endpoint-desc">delete a backup</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/client/servers/{uuid}/backups/{backup}</span><span class="endpoint-desc">lock or unlock a backup</span></div><div class="endpoint-body"><p>Body: <code>{ "locked": true }</code>. Requires <code>backup.delete</code>. Locked backups are skipped by retention pruning.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/client/servers/{uuid}/backups/{backup}</span><span class="endpoint-desc">delete a backup</span></div><div class="endpoint-body"><p>Returns <code>409</code> when the backup is locked; unlock it first.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/backups/{backup}/restore</span><span class="endpoint-desc">restore into the volume</span></div><div class="endpoint-body"><p>Stops the server, extracts into a staging directory, swaps it in, and restarts if it was running.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/backups/{backup}/download</span><span class="endpoint-desc">download the archive</span></div></div>
 
@@ -260,6 +292,38 @@
     </div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/client/servers/{uuid}/schedules/{schedule}</span><span class="endpoint-desc">update a schedule</span></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/client/servers/{uuid}/schedules/{schedule}</span><span class="endpoint-desc">delete a schedule</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/schedules/{schedule}/runs</span><span class="endpoint-desc">schedule run history</span></div><div class="endpoint-body"><p>Requires <code>schedule.read</code>. Returns the last 20 runs as <code>{ "id", "status", "error", "tasks_run", "started_at", "finished_at" }</code>, where <code>status</code> is <code>success</code> or <code>failed</code>.</p></div></div>
+
+    <h2 id="automation">Automation</h2>
+    <p>These routes use per-server subuser permissions. Command history and snippets require <code>snippet.read</code> or <code>snippet.update</code>; startup presets require <code>preset.read</code> or <code>preset.update</code>; backup policy requires <code>backup.policy</code>; webhooks require <code>webhook.read</code> or <code>webhook.update</code>.</p>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/command-history</span><span class="endpoint-desc">last 100 commands; DELETE clears</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/snippets</span><span class="endpoint-desc">list snippets; POST creates one</span></div><div class="endpoint-body"><p>Body for POST and PATCH <code>/snippets/{snippet}</code>: <code>{ "name": "Restart notice", "command": "say Restarting soon" }</code>. <code>DELETE /snippets/{snippet}</code> removes one.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/startup-presets</span><span class="endpoint-desc">list presets; POST saves one</span></div><div class="endpoint-body"><p>Body: <code>{ "name": "High view distance", "environment": { "VIEW_DISTANCE": "12" }, "image": "…" }</code>; only editable variables are stored. <code>POST /startup-presets/{preset}/apply</code> reapplies it and syncs the node; <code>DELETE /startup-presets/{preset}</code> removes it.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/policy</span><span class="endpoint-desc">backup retention policy</span></div><div class="endpoint-body"><p>Body for PUT: <code>{ "backup_keep_count": 5, "backup_keep_days": 30 }</code>; <code>0</code> disables a rule. <code>POST /policy/prune</code> removes expired archives from the node; locked backups are kept.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/webhooks</span><span class="endpoint-desc">list webhooks; POST creates one</span></div><div class="endpoint-body"><p>Body: <code>{ "url": "https://example.com/hook", "events": ["power", "backup", "install", "alert"], "enabled": true, "secret": "…" }</code>. Deliveries carry <code>X-Blooming-Event</code> and a <code>X-Blooming-Signature</code> header. <code>PATCH</code> or <code>DELETE /webhooks/{webhook}</code> edits or removes one; <code>POST /webhooks/{webhook}/test</code> sends a test event.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/webhooks/{webhook}/deliveries</span><span class="endpoint-desc">last 50 delivery attempts</span></div><div class="endpoint-body"><p>Requires <code>webhook.read</code>. Returns <code>{ "id", "event", "status", "error", "duration_ms", "delivered_at" }</code> for each attempt, newest first. The numeric <code>id</code> is used for redelivery.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/client/servers/{uuid}/webhooks/{webhook}/deliveries/{delivery}/redeliver</span><span class="endpoint-desc">resend a stored payload</span></div><div class="endpoint-body"><p>Requires <code>webhook.update</code>. Sends the stored event and payload again, records a new delivery entry and returns <code>{ "ok": true, "status": 200, "error": "" }</code>.</p></div></div>
+
+    <h2 id="monitoring">Monitoring and alerts</h2>
+    <p>Monitoring routes require <code>insight.read</code>; alert changes require <code>alert.read</code> or <code>alert.update</code> as noted.</p>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/insights?range=24h</span><span class="endpoint-desc">resource history</span></div><div class="endpoint-body"><p><code>range</code> is <code>1h</code> (default), <code>6h</code>, <code>24h</code> or <code>7d</code>. Returns <code>samples</code> downsampled to at most 120 points, a <code>summary</code> with CPU average and peaks, <code>limits</code> and <code>status</code>. Samples are kept for 7 days.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/insights/samples/export?hours=24</span><span class="endpoint-desc">samples as CSV</span></div><div class="endpoint-body"><p><code>hours</code> defaults to 24 and is clamped to 1–720. Returns up to 50,000 samples as <code>text/csv</code> with the header <code>timestamp,cpu_percent,memory_bytes,disk_bytes</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/health</span><span class="endpoint-desc">health checks and score</span></div><div class="endpoint-body"><p>Returns <code>{ "score": 0–100, "checks": [{ "id", "label", "status", "detail" }], "generated_at" }</code>. Check status is <code>pass</code>, <code>warn</code> or <code>fail</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/alerts</span><span class="endpoint-desc">alert rules and recent events</span></div><div class="endpoint-body"><p><code>PUT /alerts/{metric}</code> (metric <code>cpu</code>, <code>memory</code> or <code>disk</code>) with <code>{ "threshold": 90, "enabled": true }</code> saves a rule; <code>DELETE /alerts/{metric}</code> removes it. <code>POST /alerts/events/{id}/acknowledge</code> acknowledges an event.</p></div></div>
+
+    <h2 id="support">Support and notifications</h2>
+    <p>Ticket categories are <code>general</code>, <code>technical</code>, <code>billing</code> and <code>abuse</code>; priorities are <code>low</code>, <code>normal</code>, <code>high</code> and <code>urgent</code>; statuses are <code>open</code>, <code>pending</code>, <code>resolved</code> and <code>closed</code>.</p>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/tickets</span><span class="endpoint-desc">list tickets; POST opens one</span></div><div class="endpoint-body"><p>Body: <code>{ "subject": "…", "body": "…", "category": "technical", "priority": "normal", "server_uuid": "…" }</code>. Reply with <code>POST /api/client/tickets/{uuid}/replies</code> (<code>{ "body": "…" }</code>) and close with <code>POST /api/client/tickets/{uuid}/close</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/tickets</span><span class="endpoint-desc">admin support queue</span></div><div class="endpoint-body"><p>Supports <code>page</code>, <code>per_page</code>, <code>status</code>, <code>priority</code> and <code>search</code>. <code>PATCH /api/admin/tickets/{uuid}</code> changes status, priority or <code>assigned_to</code>; <code>DELETE</code> removes the ticket. <code>POST /api/admin/tickets/{uuid}/replies</code> takes <code>{ "body": "…", "status": "pending" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/ticket-canned-responses</span><span class="endpoint-desc">list canned replies; POST creates one</span></div><div class="endpoint-body"><p>Administrators only. Body: <code>{ "title": "…", "body": "…" }</code> (title 1–80 characters, body 1–8000). Titles are unique ignoring case; a duplicate returns <code>409</code>. <code>PATCH</code> or <code>DELETE /api/admin/ticket-canned-responses/{id}</code> edits or removes one.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/announcements</span><span class="endpoint-desc">active announcements; POST /{id}/dismiss hides one</span></div><div class="endpoint-body"><p>Administrators manage them at <code>GET</code> or <code>POST /api/admin/announcements</code> and <code>PATCH</code> or <code>DELETE /api/admin/announcements/{id}</code>. Body: <code>{ "title", "body", "level": "info|warning|critical", "active": true, "ends_at": "…" }</code>.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/notifications</span><span class="endpoint-desc">notification centre</span></div><div class="endpoint-body"><p><code>POST /api/client/notifications/{id}/read</code> marks one as read, <code>POST /api/client/notifications/read-all</code> marks all as read, and <code>DELETE /api/client/notifications/{id}</code> removes one.</p></div></div>
+
+    <h2 id="security">Account security</h2>
+    <p>All routes require a signed-in session or API key. Two-factor authentication uses TOTP (SHA-1, 6 digits, 30 second step) with eight single-use recovery codes.</p>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/account/2fa</span><span class="endpoint-desc">two-factor status</span></div><div class="endpoint-body"><p>Returns <code>{ "enabled", "confirmed_at", "recovery_codes_remaining" }</code>. <code>POST /api/client/account/2fa/start</code> returns <code>{ "secret", "otpauth_uri" }</code>; <code>POST /api/client/account/2fa/confirm</code> takes <code>{ "code": "123456" }</code>; <code>POST /api/client/account/2fa/disable</code> takes <code>{ "password": "…" }</code>; <code>POST /api/client/account/2fa/recovery-codes</code> issues new recovery codes.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/account/activity</span><span class="endpoint-desc">personal activity feed</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/notification-preferences</span><span class="endpoint-desc">per-event notification switches; PUT updates them</span></div><div class="endpoint-body"><p>Body is a map of known event keys to booleans; unknown keys return <code>422</code>.</p></div></div>
 
     <h2 id="allocations">Network allocations</h2>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/client/servers/{uuid}/allocations</span><span class="endpoint-desc">list allocations</span></div></div>
@@ -275,6 +339,7 @@
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/users</span><span class="endpoint-desc">create a user</span></div><div class="endpoint-body"><p>Body: <code>{ "username", "email", "password", "is_admin", "server_limit", "memory_limit_mb", "disk_limit_mb", "cpu_limit" }</code>.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/admin/users/{id}</span><span class="endpoint-desc">update a user</span></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method delete">DELETE</span><span class="endpoint-path">/api/admin/users/{id}</span><span class="endpoint-desc">delete a user and owned servers</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/users/bulk</span><span class="endpoint-desc">bulk user action</span></div><div class="endpoint-body"><p>Body: <code>{ "action": "suspend|unsuspend|revoke_sessions|delete", "ids": ["…"] }</code>, up to 100 unique users. You cannot change your own account; only a root administrator can change root administrators; the last root administrator is kept; deleting a user who still owns servers is blocked. Returns <code>{ "action", "results", "succeeded", "failed" }</code> with one result per user; partial failures do not cancel the rest.</p></div></div>
 
     <h3>Nodes</h3>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/nodes</span><span class="endpoint-desc">list nodes with capacity</span></div></div>
@@ -326,12 +391,20 @@
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/servers/{id}/unsuspend</span><span class="endpoint-desc">unlock a server</span></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/servers/{id}/reinstall</span><span class="endpoint-desc">wipe the volume and reinstall</span></div><div class="endpoint-body"><p>Body: <code>{ "confirm": "&lt;server name&gt;" }</code>. The volume is deleted, so require an explicit confirmation.</p></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/servers/{id}/transfer</span><span class="endpoint-desc">move to another node</span></div><div class="endpoint-body"><p>Body: <code>{ "node_id": "…", "allocation_id": "…" }</code>. The daemon exports the volume, imports it on the destination, and the panel updates the record after verification.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/servers/bulk</span><span class="endpoint-desc">bulk server action</span></div><div class="endpoint-body"><p>Body: <code>{ "action": "suspend|unsuspend|delete", "uuids": ["…"] }</code>, up to 100 unique servers. Returns <code>{ "action", "results", "succeeded", "failed" }</code> with one result per server. <code>POST /api/admin/servers/bulk/power</code> takes <code>{ "action": "start|stop|restart|kill", "uuids": ["…"] }</code> for up to 50 servers.</p></div></div>
 
     <h3>Statistics, audit and settings</h3>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/stats</span><span class="endpoint-desc">counts, capacity and recent events</span></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/audit?page=1&amp;per_page=50</span><span class="endpoint-desc">audit log</span></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/settings</span><span class="endpoint-desc">panel configuration</span></div></div>
     <div class="endpoint"><div class="endpoint-head"><span class="method patch">PATCH</span><span class="endpoint-path">/api/admin/settings</span><span class="endpoint-desc">update configuration</span></div><div class="endpoint-body"><p>Known keys: <code>panel_name</code>, <code>maintenance_mode</code>, <code>maintenance_message</code>, <code>allow_registration</code>, <code>default_server_limit</code>, <code>sftp_port</code>. Unknown keys are rejected.</p></div></div>
+
+    <h3>System, jobs and plans</h3>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/system</span><span class="endpoint-desc">database latency, cache state, job counts, fleet and node probe</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/jobs</span><span class="endpoint-desc">job queue; POST /jobs/{id}/retry retries one</span></div><div class="endpoint-body"><p><code>POST /api/admin/jobs/purge</code> with <code>{ "status": "completed" }</code> or <code>{ "status": "failed" }</code> removes finished jobs.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/audit/purge</span><span class="endpoint-desc">delete old audit records</span></div><div class="endpoint-body"><p>Body: <code>{ "days": 90 }</code>, between 7 and 3650. <code>GET /api/admin/audit/export</code> downloads the audit log as CSV.</p></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/admin/users/{id}/sessions/revoke</span><span class="endpoint-desc">forced session revocation</span></div></div>
+    <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/plans</span><span class="endpoint-desc">resource plans; POST creates one</span></div><div class="endpoint-body"><p>Body: <code>{ "name", "description", "memory_mb", "disk_mb", "cpu_percent", "server_limit" }</code>. <code>PATCH</code> or <code>DELETE /api/admin/plans/{id}</code> edits or removes a plan; <code>POST /api/admin/plans/{id}/apply</code> with <code>{ "user_id": "…" }</code> applies it to a user.</p></div></div>
 
     <h2 id="eggs">Egg endpoints</h2>
     <div class="endpoint"><div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/admin/eggs?search=paper&amp;category=…&amp;collection=…</span><span class="endpoint-desc">search the library</span></div></div>

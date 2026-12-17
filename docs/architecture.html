@@ -29,6 +29,7 @@
 <div class="sidebar-overlay"></div>
 <aside class="sidebar" aria-label="Documentation navigation">
   <div class="sidebar-search"><input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation"></div>
+  <div class="sidebar-empty">No matching pages</div>
   <div class="sidebar-group" data-group="start">
     <div class="sidebar-title">Getting started</div>
     <a href="index.html" data-nav="index">Introduction</a>
@@ -139,12 +140,17 @@
     </div>
 
     <h2 id="data-model">Data model</h2>
-    <div class="code" data-lang="text"><pre><code>users ──&lt; sessions, api_keys, servers (owner), server_subusers
+    <div class="code" data-lang="text"><pre><code>users ──&lt; sessions, api_keys, servers (owner), server_subusers, notifications
 nodes ──&lt; allocations ──1 servers
 egg_categories / egg_collections ──&lt; eggs ──&lt; servers
-servers ──&lt; server_variables, server_activities, backups, schedules ──&lt; schedule_tasks
-servers ──1 primary allocation, allocations.server_id for secondaries
-jobs, audit_logs, settings</code></pre></div>
+servers ──&lt; server_variables, server_activities, backups, schedules ──&lt; schedule_tasks, schedule_runs
+servers ──&lt; server_webhooks ──&lt; server_webhook_deliveries
+servers ──&lt; server_metric_samples, server_alert_rules, server_alert_events
+servers ──&lt; server_command_history, server_command_snippets, server_startup_presets, server_policies
+database_hosts ──&lt; server_databases
+tickets ──&lt; ticket_replies; ticket_canned_responses
+jobs, audit_logs, settings, resource_plans, announcements, user_two_factor
+servers ──1 primary allocation, allocations.server_id for secondaries</code></pre></div>
     <p>Three invariants prevent the classic allocation bugs:</p>
     <ul>
       <li><code>allocations(node_id, ip, port)</code> and <code>servers.allocation_id</code> are both unique, so two servers can never claim one port.</li>
@@ -194,7 +200,7 @@ jobs, audit_logs, settings</code></pre></div>
       <table>
         <thead><tr><th>Component</th><th>Idle target</th><th>Mechanism</th></tr></thead>
         <tbody>
-          <tr><td><code>blooming-panel</code></td><td>&lt; 60 MB RSS</td><td>Single process, pooled PostgreSQL, no ORM, 8 MiB JSON body cap</td></tr>
+          <tr><td><code>blooming-panel</code></td><td>&lt; 60 MB RSS</td><td>Single process, pooled PostgreSQL, no ORM, 16 MiB body cap</td></tr>
           <tr><td><code>blooming-daemon</code></td><td>&lt; 50 MB RSS</td><td>No background task per idle server; streams opened on demand and ref-counted</td></tr>
           <tr><td>Frontend</td><td>&lt; 450 KB gzip initial</td><td>Route-level code splitting, no component framework runtime</td></tr>
           <tr><td>Dashboard refresh</td><td>1 request / 3 s</td><td>Per-node aggregation cached in Redis, not per-server polling</td></tr>

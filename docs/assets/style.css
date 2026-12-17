@@ -336,6 +336,7 @@ h2:hover .anchor, h3:hover .anchor { opacity: 1; }
 .mono { font-family: var(--mono); }
 
 p { margin: 0 0 14px; }
+p code, li code { white-space: normal; overflow-wrap: anywhere; }
 ul, ol { margin: 0 0 16px; padding-left: 22px; }
 li { margin: 5px 0; }
 li::marker { color: #4a4a4a; }
@@ -708,7 +709,7 @@ td code, th code { white-space: nowrap; }
   flex-wrap: wrap;
 }
 
-.endpoint-path { font-family: var(--mono); font-size: 12.5px; color: #e4e4e7; }
+.endpoint-path { font-family: var(--mono); font-size: 12.5px; color: #e4e4e7; overflow-wrap: anywhere; }
 .endpoint-desc { margin-left: auto; font-size: 11.5px; color: var(--dim); }
 .endpoint-body { padding: 2px 14px 6px; }
 .endpoint-body p { font-size: 13px; color: var(--muted); margin: 10px 0 6px; }

@@ -29,6 +29,7 @@
 <div class="sidebar-overlay"></div>
 <aside class="sidebar" aria-label="Documentation navigation">
   <div class="sidebar-search"><input type="search" data-docs-search placeholder="Search docs" aria-label="Search documentation"></div>
+  <div class="sidebar-empty">No matching pages</div>
   <div class="sidebar-group" data-group="start">
     <div class="sidebar-title">Getting started</div>
     <a href="index.html" data-nav="index">Introduction</a>
@@ -74,8 +75,11 @@
     <p>
       Released 8 December 2026. This release adds managed databases, monitoring,
       automation, support tooling, administration and account security to the panel.
-      Existing endpoints are unchanged; every version string, the health output and the
-      release artifacts report <code>1.0.3</code>.
+      It also adds webhook delivery history and redelivery, schedule run history,
+      backup locks, CSV exports, startup snapshots, canned ticket replies, bulk
+      administration and global search. Existing endpoints are unchanged; every
+      version string, the health output and the release artifacts report
+      <code>1.0.3</code>.
     </p>
 
     <h3>Managed databases</h3>
@@ -94,6 +98,7 @@
       <li>Per-metric alert rules for CPU, memory and disk with a 15-minute cooldown.</li>
       <li>Triggered alert events with acknowledgement, and owner notifications from the sampler.</li>
       <li>A paginated server activity view with event filtering.</li>
+      <li>CSV export for server activity and monitoring samples.</li>
     </ul>
 
     <h3>Automation and delivery</h3>
@@ -103,6 +108,11 @@
       <li>Startup presets that capture the current environment and re-apply it with variable validation and node sync.</li>
       <li>Backup retention by count and age, with a <em>Prune now</em> action that removes archives from the node.</li>
       <li>Signed webhooks (HMAC over the payload) with event selection, test delivery and last-delivery status; power actions dispatch deliveries.</li>
+      <li>Webhook delivery history showing the last 50 attempts with status, latency and error, plus redelivery of any stored payload.</li>
+      <li>Schedule run history with outcome, task count, error and timing for the last 20 runs.</li>
+      <li>Backup locks: locked backups are skipped by retention pruning and return <code>409</code> until unlocked.</li>
+      <li>Startup configuration snapshots that export viewable variables and import them with validation and node sync.</li>
+      <li>Global search in the command palette across servers, tickets, users, eggs and nodes, scoped to the account.</li>
       <li>Subuser permission groups for databases, monitoring and automation.</li>
     </ul>
 
@@ -110,6 +120,7 @@
     <ul>
       <li>Support tickets with categories, priorities, threaded replies, close and per-ticket assignment.</li>
       <li>An administrator support queue with status, priority and search filters.</li>
+      <li>Canned ticket replies managed by administrators and inserted while answering a ticket.</li>
       <li>Announcements with level, schedule and per-user dismissal, shown as a panel banner.</li>
       <li>A notification centre in the sidebar with unread counts, mark-read and mark-all.</li>
       <li>Per-event notification preferences and a combined personal activity feed.</li>
@@ -129,21 +140,23 @@
       <li>Job queue viewer with status filtering, retry of failed jobs and purging of finished jobs.</li>
       <li>Audit retention purge and forced session revocation for an account.</li>
       <li>Resource plans that apply server, memory, disk and CPU limits to a user in one action.</li>
+      <li>Bulk server actions (suspend, unsuspend, delete) and bulk user actions (suspend, unsuspend, revoke sessions, delete), with per-item results and safety guards.</li>
     </ul>
 
     <div class="callout">
       <div class="callout-title">Upgrading</div>
       <p>
-        <code>blooming-panel serve</code> applies migration <code>0003_features</code> on start; run
-        <code>blooming-panel migrate</code> to apply it before switching the service over. The
-        migration only adds tables and one nullable <code>users.plan_id</code> column, so a rollback
-        to 1.0.2 keeps working against the same database.
+        <code>blooming-panel serve</code> applies migrations <code>0003_features</code> and
+        <code>0004_more_features</code> on start; run <code>blooming-panel migrate</code> to apply
+        them before switching the service over. Both migrations only add tables and small default
+        columns (<code>users.plan_id</code> and <code>backups.locked</code>); existing rows are not
+        rewritten.
       </p>
     </div>
 
     <h2 id="history">Release history</h2>
     <ul>
-      <li><strong>1.0.3</strong> — databases, monitoring, automation, support tickets, announcements, notifications, system administration, resource plans and TOTP two-factor authentication.</li>
+      <li><strong>1.0.3</strong> — databases, monitoring, automation, support tickets, announcements, notifications, system administration, resource plans and TOTP two-factor authentication, plus webhook delivery logs, schedule run history, backup locks, CSV exports, startup snapshots, canned ticket replies, bulk administration and global search.</li>
       <li><strong>1.0.2</strong> — subuser management, server cloning, the command palette and theme presets.</li>
     </ul>
 
