@@ -67,6 +67,14 @@ pub fn routes() -> Router<AppState> {
             "/client/servers/{uuid}/webhooks/{webhook}/test",
             post(test_webhook),
         )
+        .route(
+            "/client/servers/{uuid}/webhooks/{webhook}/deliveries",
+            get(list_deliveries),
+        )
+        .route(
+            "/client/servers/{uuid}/webhooks/{webhook}/deliveries/{delivery}/redeliver",
+            post(redeliver),
+        )
 }
 
 // ---------------------------------------------------------------------------
@@ -723,7 +731,7 @@ async fn prune_backups(
 
     let completed = sqlx::query_as::<_, PruneCandidate>(
         "select id, uuid, name, created_at from backups
-         where server_id = $1 and status = 'completed'
+         where server_id = $1 and status = 'completed' and locked = false
          order by created_at desc",
     )
     .bind(access.server.id)
@@ -1040,19 +1048,21 @@ struct DeliveryOutcome {
 async fn deliver(
     state: &AppState,
     webhook_id: Uuid,
+    server_id: Uuid,
     url: &str,
     secret: &str,
     event: &str,
     payload: &Value,
 ) -> DeliveryOutcome {
-    let body = json!({
+    let body_value = json!({
         "event": event,
         "server": payload.get("server").cloned().unwrap_or(Value::Null),
         "data": payload.get("data").cloned().unwrap_or(Value::Null),
         "timestamp": Utc::now().to_rfc3339(),
-    })
-    .to_string();
+    });
+    let body = body_value.to_string();
     let signature = sha256_hex(format!("{secret}{body}").as_bytes());
+    let started = std::time::Instant::now();
 
     let response = state
         .http
@@ -1064,6 +1074,7 @@ async fn deliver(
         .body(body)
         .send()
         .await;
+    let duration_ms = started.elapsed().as_millis().min(i32::MAX as u128) as i32;
 
     let outcome = match response {
         Ok(response) => {
@@ -1097,6 +1108,21 @@ async fn deliver(
     .execute(&state.db)
     .await;
 
+    let _ = sqlx::query(
+        "insert into server_webhook_deliveries
+            (webhook_id, server_id, event, payload, status, error, duration_ms)
+         values ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(webhook_id)
+    .bind(server_id)
+    .bind(event)
+    .bind(&body_value)
+    .bind(outcome.status)
+    .bind(&outcome.error)
+    .bind(duration_ms)
+    .execute(&state.db)
+    .await;
+
     outcome
 }
 
@@ -1117,7 +1143,16 @@ async fn test_webhook(
         "server": { "uuid": access.server.uuid, "name": access.server.name },
         "data": { "message": "This is a Blooming webhook test delivery." },
     });
-    let outcome = deliver(&state, hook.id, &hook.url, &secret, "test", &payload).await;
+    let outcome = deliver(
+        &state,
+        hook.id,
+        access.server.id,
+        &hook.url,
+        &secret,
+        "test",
+        &payload,
+    )
+    .await;
 
     let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
     helpers::activity(
@@ -1126,6 +1161,93 @@ async fn test_webhook(
         Some(auth.user.id),
         "webhook:tested",
         json!({ "url": hook.url, "status": outcome.status, "error": outcome.error }),
+        &ip,
+    )
+    .await;
+
+    Ok(Json(helpers::ok(json!({
+        "ok": outcome.status.map(|status| (200..300).contains(&status)).unwrap_or(false),
+        "status": outcome.status,
+        "error": outcome.error,
+    }))))
+}
+
+#[derive(Debug, FromRow, serde::Serialize)]
+struct DeliveryRow {
+    id: i64,
+    event: String,
+    status: Option<i32>,
+    error: String,
+    duration_ms: i32,
+    delivered_at: DateTime<Utc>,
+}
+
+async fn list_deliveries(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path((uuid, webhook)): Path<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    let access = require_server(&state, &auth.user, &uuid, Some("webhook.read")).await?;
+    let hook = load_webhook(&state, access.server.id, &webhook).await?;
+    let rows = sqlx::query_as::<_, DeliveryRow>(
+        "select id, event, status, error, duration_ms, delivered_at
+         from server_webhook_deliveries
+         where webhook_id = $1 and server_id = $2
+         order by delivered_at desc, id desc
+         limit 50",
+    )
+    .bind(hook.id)
+    .bind(access.server.id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(helpers::ok(rows)))
+}
+
+async fn redeliver(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path((uuid, webhook, delivery)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    let access = require_server(&state, &auth.user, &uuid, Some("webhook.update")).await?;
+    let hook = load_webhook(&state, access.server.id, &webhook).await?;
+    let delivery_id: i64 = delivery
+        .parse()
+        .map_err(|_| ApiError::validation("delivery is not a valid id"))?;
+    let stored = sqlx::query_as::<_, (String, Value)>(
+        "select event, payload from server_webhook_deliveries
+         where id = $1 and webhook_id = $2 and server_id = $3",
+    )
+    .bind(delivery_id)
+    .bind(hook.id)
+    .bind(access.server.id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| ApiError::not_found("delivery not found"))?;
+    let (event, payload) = stored;
+    let secret = if hook.secret.is_empty() {
+        String::new()
+    } else {
+        state.encryptor.decrypt(&hook.secret).unwrap_or_default()
+    };
+    let outcome = deliver(
+        &state,
+        hook.id,
+        access.server.id,
+        &hook.url,
+        &secret,
+        &event,
+        &payload,
+    )
+    .await;
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::activity(
+        &state.db,
+        access.server.id,
+        Some(auth.user.id),
+        "webhook:redelivered",
+        json!({ "url": hook.url, "event": event, "status": outcome.status, "error": outcome.error }),
         &ip,
     )
     .await;
@@ -1165,7 +1287,10 @@ pub async fn dispatch(state: &AppState, server_id: Uuid, event: &str, payload: V
         let payload = payload.clone();
         let event = event.to_string();
         tokio::spawn(async move {
-            let outcome = deliver(&state, hook.id, &hook.url, &secret, &event, &payload).await;
+            let outcome = deliver(
+                &state, hook.id, server_id, &hook.url, &secret, &event, &payload,
+            )
+            .await;
             if !outcome.error.is_empty() {
                 tracing::warn!(webhook = %hook.id, url = %hook.url, error = %outcome.error, "webhook delivery failed");
             }

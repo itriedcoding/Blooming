@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
+use axum::http::{header, HeaderMap};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
@@ -27,6 +28,10 @@ const MAX_POINTS: usize = 120;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/client/servers/{uuid}/insights", get(insights))
+        .route(
+            "/client/servers/{uuid}/insights/samples/export",
+            get(export_samples),
+        )
         .route("/client/servers/{uuid}/health", get(health))
         .route("/client/servers/{uuid}/alerts", get(list_alerts))
         .route(
@@ -370,6 +375,77 @@ async fn insights(
         },
         "status": access.server.status,
     }))))
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct ExportQuery {
+    pub hours: Option<i64>,
+}
+
+async fn export_samples(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path(uuid): Path<String>,
+    Query(query): Query<ExportQuery>,
+) -> ApiResult<Response> {
+    let access = require_server(&state, &auth.user, &uuid, Some("insight.read")).await?;
+    let hours = query.hours.unwrap_or(24).clamp(1, 720);
+    let rows = sqlx::query_as::<_, MetricSample>(
+        "select cpu_percent, memory_bytes, disk_bytes, recorded_at
+         from server_metric_samples
+         where server_id = $1 and recorded_at >= now() - make_interval(hours => $2::int)
+         order by recorded_at asc
+         limit 50000",
+    )
+    .bind(access.server.id)
+    .bind(hours as i32)
+    .fetch_all(&state.db)
+    .await?;
+
+    let mut csv = String::from("timestamp,cpu_percent,memory_bytes,disk_bytes\n");
+    for row in rows {
+        let fields = [
+            row.recorded_at.to_rfc3339(),
+            format!("{:.2}", row.cpu_percent),
+            row.memory_bytes.to_string(),
+            row.disk_bytes.to_string(),
+        ];
+        csv.push_str(
+            &fields
+                .iter()
+                .map(|field| csv_field(field))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+        csv.push('\n');
+    }
+
+    let filename = format!("server-{}-metrics.csv", access.server.uuid_short);
+    let mut response = csv.into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    if let Ok(value) =
+        header::HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
+    {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_DISPOSITION, value);
+    }
+    Ok(response)
+}
+
+fn csv_field(value: &str) -> String {
+    let value = if matches!(
+        value.trim_start().chars().next(),
+        Some('=' | '+' | '-' | '@')
+    ) {
+        format!("'{value}")
+    } else {
+        value.to_string()
+    };
+    format!("\"{}\"", value.replace('"', "\"\""))
 }
 
 fn downsample(rows: Vec<MetricSample>) -> Vec<MetricSample> {

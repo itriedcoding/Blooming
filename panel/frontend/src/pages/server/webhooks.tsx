@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Send, Trash2, Webhook as WebhookIcon } from "lucide-react";
+import { History, Plus, RotateCw, Send, Trash2, Webhook as WebhookIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api";
 import {
@@ -54,8 +54,16 @@ export default function WebhooksPage() {
 
   const [draft, setDraft] = useState<HookDraft | null>(null);
   const [revealed, setRevealed] = useState<{ url: string; secret: string } | null>(null);
+  const [historyFor, setHistoryFor] = useState<Webhook | null>(null);
+  const [resendingId, setResendingId] = useState<number | null>(null);
 
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["webhooks", uuid] });
+
+  const deliveries = useQuery({
+    queryKey: ["webhook-deliveries", uuid, historyFor?.id],
+    queryFn: async () => (await automationApi.webhookDeliveries(uuid, historyFor!.id)).data,
+    enabled: historyFor !== null,
+  });
 
   const save = useMutation({
     mutationFn: (input: HookDraft) => {
@@ -111,6 +119,24 @@ export default function WebhooksPage() {
       invalidate();
     },
     onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const redeliver = useMutation({
+    mutationFn: (deliveryId: number) =>
+      automationApi.redeliverWebhook(uuid, historyFor!.id, deliveryId),
+    onSuccess: (result) => {
+      if (result.data.ok) {
+        toast.success(`Delivered — endpoint answered ${result.data.status}`);
+      } else {
+        toast.error(result.data.error || `Endpoint answered ${result.data.status ?? "no response"}`);
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ["webhook-deliveries", uuid, historyFor?.id],
+      });
+      invalidate();
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+    onSettled: () => setResendingId(null),
   });
 
   const list = webhooks.data ?? [];
@@ -198,6 +224,13 @@ export default function WebhooksPage() {
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setHistoryFor(hook)}
+                  >
+                    <History className="h-3.5 w-3.5" /> History
+                  </Button>
                   <Button
                     variant="secondary"
                     size="sm"
@@ -359,6 +392,83 @@ export default function WebhooksPage() {
           </code>
           <DialogFooter>
             <Button onClick={() => setRevealed(null)}>I stored it</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={historyFor !== null} onOpenChange={(open) => !open && setHistoryFor(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Delivery history</DialogTitle>
+            <DialogDescription>
+              The last 50 delivery attempts to{" "}
+              <span className="font-mono text-neutral-400">{historyFor?.url}</span>. Resending reuses
+              the stored payload and the current URL and secret.
+            </DialogDescription>
+          </DialogHeader>
+          {deliveries.isLoading ? (
+            <div className="flex items-center gap-2 py-6 text-xs text-neutral-500">
+              <Spinner /> Loading deliveries…
+            </div>
+          ) : deliveries.isError ? (
+            <ErrorNotice message={errorMessage(deliveries.error)} />
+          ) : (deliveries.data ?? []).length === 0 ? (
+            <p className="rounded border border-dashed border-neutral-800 px-3 py-6 text-center text-[11px] text-neutral-600">
+              No deliveries have been recorded for this webhook yet.
+            </p>
+          ) : (
+            <div className="max-h-[360px] space-y-2 overflow-y-auto">
+              {(deliveries.data ?? []).map((delivery) => {
+                const delivered =
+                  delivery.status !== null && delivery.status >= 200 && delivery.status < 300;
+                return (
+                  <div
+                    key={delivery.id}
+                    className="flex flex-col gap-2 rounded border border-neutral-900 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">{delivery.event}</Badge>
+                        <Badge variant={delivered ? "success" : "danger"}>
+                          {delivery.status ?? "no response"}
+                        </Badge>
+                        <span className="text-[10.5px] text-neutral-600">
+                          {formatRelative(delivery.delivered_at)} · {delivery.duration_ms} ms
+                        </span>
+                      </div>
+                      {delivery.error ? (
+                        <div className="mt-1 break-words text-[10.5px] text-red-400">
+                          {delivery.error}
+                        </div>
+                      ) : null}
+                    </div>
+                    {writable ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={resendingId !== null}
+                        onClick={() => {
+                          setResendingId(delivery.id);
+                          redeliver.mutate(delivery.id);
+                        }}
+                      >
+                        {resendingId === delivery.id ? (
+                          <Spinner />
+                        ) : (
+                          <RotateCw className="h-3.5 w-3.5" />
+                        )}
+                        Resend
+                      </Button>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setHistoryFor(null)}>
+              Close
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

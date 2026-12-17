@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { History, Search } from "lucide-react";
+import { Download, History, Search } from "lucide-react";
 import { api } from "@/lib/api";
+import { dataApi, downloadUrl } from "@/lib/features/data";
 import { formatDateTime, formatRelative } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -51,14 +53,23 @@ export default function ActivityPage() {
             Every action taken on this server, recorded with actor and source address.
           </p>
         </div>
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-600" />
-          <Input
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            placeholder="Filter this page…"
-            className="h-8 pl-8 text-xs"
-          />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-600" />
+            <Input
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              placeholder="Filter this page…"
+              className="h-8 pl-8 text-xs"
+            />
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => downloadUrl(dataApi.activityExportUrl(uuid))}
+          >
+            <Download className="h-3.5 w-3.5" /> Export CSV
+          </Button>
         </div>
       </div>
 

@@ -25,6 +25,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/admin/servers", get(list).post(create))
         .route("/admin/servers/bulk/power", post(bulk_power))
+        .route("/admin/servers/bulk", post(bulk_action))
         .route(
             "/admin/servers/{uuid}",
             get(detail).patch(update).delete(remove),
@@ -259,6 +260,195 @@ async fn bulk_power(
         "succeeded": succeeded,
         "failed": failed,
         "requested": succeeded.len() + failed.len()
+    }))))
+}
+
+#[derive(Deserialize)]
+pub struct BulkServerRequest {
+    pub action: String,
+    pub uuids: Vec<Uuid>,
+}
+
+async fn suspend_server_record(
+    state: &AppState,
+    auth: &AuthedUser,
+    server: &Server,
+    ip: &str,
+) -> ApiResult<()> {
+    if let Ok(node) = super::client::load_node(state, server.node_id).await {
+        if let Ok(client) = NodeClient::new(state, node).await {
+            let _ = client.power(server.uuid, "kill").await;
+        }
+    }
+    sqlx::query("update servers set suspended = true, status = 'suspended', updated_at = now() where id = $1")
+        .bind(server.id)
+        .execute(&state.db)
+        .await?;
+
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "server.suspended",
+        "server",
+        server.id,
+        json!({ "name": server.name }),
+        ip,
+    )
+    .await;
+    helpers::activity(
+        &state.db,
+        server.id,
+        Some(auth.user.id),
+        "server:suspended",
+        json!({}),
+        ip,
+    )
+    .await;
+    Ok(())
+}
+
+async fn unsuspend_server_record(
+    state: &AppState,
+    auth: &AuthedUser,
+    server: &Server,
+    ip: &str,
+) -> ApiResult<()> {
+    sqlx::query("update servers set suspended = false, status = 'offline', updated_at = now() where id = $1")
+        .bind(server.id)
+        .execute(&state.db)
+        .await?;
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "server.unsuspended",
+        "server",
+        server.id,
+        json!({ "name": server.name }),
+        ip,
+    )
+    .await;
+    helpers::activity(
+        &state.db,
+        server.id,
+        Some(auth.user.id),
+        "server:unsuspended",
+        json!({}),
+        ip,
+    )
+    .await;
+    Ok(())
+}
+
+async fn delete_server_record(
+    state: &AppState,
+    auth: &AuthedUser,
+    server: &Server,
+    ip: &str,
+) -> ApiResult<()> {
+    if let Ok(node) = super::client::load_node(state, server.node_id).await {
+        if let Ok(client) = NodeClient::new(state, node).await {
+            if let Err(err) = client.delete_server(server.uuid, true).await {
+                tracing::warn!(server = %server.uuid, error = %err, "node delete failed; removing database record");
+            }
+        }
+    }
+    sqlx::query("delete from servers where id = $1")
+        .bind(server.id)
+        .execute(&state.db)
+        .await?;
+
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "server.deleted",
+        "server",
+        server.id,
+        json!({ "name": server.name }),
+        ip,
+    )
+    .await;
+    Ok(())
+}
+
+/// Suspends, unsuspends or deletes several servers in one request. Each server
+/// is handled independently so one failure does not cancel the rest.
+async fn bulk_action(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    headers: HeaderMap,
+    Json(request): Json<BulkServerRequest>,
+) -> ApiResult<Json<Value>> {
+    auth.require_admin()?;
+    let action = request.action.trim().to_lowercase();
+    if !matches!(action.as_str(), "suspend" | "unsuspend" | "delete") {
+        return Err(ApiError::validation(
+            "action must be suspend, unsuspend or delete",
+        ));
+    }
+    let mut seen = HashSet::new();
+    let uuids: Vec<Uuid> = request
+        .uuids
+        .into_iter()
+        .filter(|uuid| seen.insert(*uuid))
+        .collect();
+    if uuids.is_empty() {
+        return Err(ApiError::validation("select at least one server"));
+    }
+    if uuids.len() > 100 {
+        return Err(ApiError::validation(
+            "bulk actions are limited to 100 servers per request",
+        ));
+    }
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    let mut results = Vec::new();
+    let mut succeeded = 0i64;
+    let mut failed = 0i64;
+    for uuid in uuids {
+        let outcome: ApiResult<String> = async {
+            let server = load_server(&state, &uuid.to_string()).await?;
+            let name = server.name.clone();
+            match action.as_str() {
+                "suspend" => suspend_server_record(&state, &auth, &server, &ip).await?,
+                "unsuspend" => unsuspend_server_record(&state, &auth, &server, &ip).await?,
+                "delete" => delete_server_record(&state, &auth, &server, &ip).await?,
+                _ => unreachable!(),
+            }
+            Ok(name)
+        }
+        .await;
+        match outcome {
+            Ok(name) => {
+                succeeded += 1;
+                results.push(json!({ "uuid": uuid, "name": name, "ok": true, "error": "" }));
+            }
+            Err(err) => {
+                failed += 1;
+                results.push(json!({ "uuid": uuid, "ok": false, "error": err.detail }));
+            }
+        }
+    }
+
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "server.bulk_action",
+        "fleet",
+        "bulk",
+        json!({
+            "action": action,
+            "succeeded": succeeded,
+            "failed": failed
+        }),
+        &ip,
+    )
+    .await;
+
+    Ok(Json(helpers::ok(json!({
+        "action": action,
+        "results": results,
+        "succeeded": succeeded,
+        "failed": failed
     }))))
 }
 
@@ -963,29 +1153,8 @@ async fn remove(
 ) -> ApiResult<StatusCode> {
     auth.require_admin()?;
     let server = load_server(&state, &uuid).await?;
-    if let Ok(node) = super::client::load_node(&state, server.node_id).await {
-        if let Ok(client) = NodeClient::new(&state, node).await {
-            if let Err(err) = client.delete_server(server.uuid, true).await {
-                tracing::warn!(server = %server.uuid, error = %err, "node delete failed; removing database record");
-            }
-        }
-    }
-    sqlx::query("delete from servers where id = $1")
-        .bind(server.id)
-        .execute(&state.db)
-        .await?;
-
     let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
-    helpers::audit(
-        &state.db,
-        Some(&auth.user),
-        "server.deleted",
-        "server",
-        server.id,
-        json!({ "name": server.name }),
-        &ip,
-    )
-    .await;
+    delete_server_record(&state, &auth, &server, &ip).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -997,36 +1166,8 @@ async fn suspend(
 ) -> ApiResult<Json<Value>> {
     auth.require_admin()?;
     let server = load_server(&state, &uuid).await?;
-    if let Ok(node) = super::client::load_node(&state, server.node_id).await {
-        if let Ok(client) = NodeClient::new(&state, node).await {
-            let _ = client.power(server.uuid, "kill").await;
-        }
-    }
-    sqlx::query("update servers set suspended = true, status = 'suspended', updated_at = now() where id = $1")
-        .bind(server.id)
-        .execute(&state.db)
-        .await?;
-
     let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
-    helpers::audit(
-        &state.db,
-        Some(&auth.user),
-        "server.suspended",
-        "server",
-        server.id,
-        json!({ "name": server.name }),
-        &ip,
-    )
-    .await;
-    helpers::activity(
-        &state.db,
-        server.id,
-        Some(auth.user.id),
-        "server:suspended",
-        json!({}),
-        &ip,
-    )
-    .await;
+    suspend_server_record(&state, &auth, &server, &ip).await?;
     Ok(Json(helpers::ok(json!({ "suspended": true }))))
 }
 
@@ -1038,30 +1179,8 @@ async fn unsuspend(
 ) -> ApiResult<Json<Value>> {
     auth.require_admin()?;
     let server = load_server(&state, &uuid).await?;
-    sqlx::query("update servers set suspended = false, status = 'offline', updated_at = now() where id = $1")
-        .bind(server.id)
-        .execute(&state.db)
-        .await?;
     let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
-    helpers::audit(
-        &state.db,
-        Some(&auth.user),
-        "server.unsuspended",
-        "server",
-        server.id,
-        json!({ "name": server.name }),
-        &ip,
-    )
-    .await;
-    helpers::activity(
-        &state.db,
-        server.id,
-        Some(auth.user.id),
-        "server:unsuspended",
-        json!({}),
-        &ip,
-    )
-    .await;
+    unsuspend_server_record(&state, &auth, &server, &ip).await?;
     Ok(Json(helpers::ok(json!({ "suspended": false }))))
 }
 

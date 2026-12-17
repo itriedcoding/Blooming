@@ -59,6 +59,24 @@ export interface WebhookTestResult {
   error: string;
 }
 
+export interface WebhookDelivery {
+  id: number;
+  event: string;
+  status: number | null;
+  error: string;
+  duration_ms: number;
+  delivered_at: string;
+}
+
+export interface ScheduleRun {
+  id: number;
+  status: "success" | "failed";
+  error: string;
+  tasks_run: number;
+  started_at: string;
+  finished_at: string | null;
+}
+
 export const WEBHOOK_EVENTS: WebhookEvent[] = ["power", "backup", "install", "alert"];
 
 export const automationApi = {
@@ -129,4 +147,14 @@ export const automationApi = {
     request<{ data: WebhookTestResult }>(`/client/servers/${uuid}/webhooks/${id}/test`, {
       method: "POST",
     }),
+  webhookDeliveries: (uuid: string, id: string) =>
+    request<{ data: WebhookDelivery[] }>(`/client/servers/${uuid}/webhooks/${id}/deliveries`),
+  redeliverWebhook: (uuid: string, id: string, deliveryId: number) =>
+    request<{ data: WebhookTestResult }>(
+      `/client/servers/${uuid}/webhooks/${id}/deliveries/${deliveryId}/redeliver`,
+      { method: "POST" },
+    ),
+
+  scheduleRuns: (uuid: string, scheduleId: string) =>
+    request<{ data: ScheduleRun[] }>(`/client/servers/${uuid}/schedules/${scheduleId}/runs`),
 };

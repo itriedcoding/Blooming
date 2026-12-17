@@ -69,6 +69,14 @@ export type NotificationPage = ApiList<PanelNotification> & {
   meta: ApiList<PanelNotification>["meta"] & { unread: number };
 };
 
+export interface CannedResponse {
+  id: string;
+  title: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface TicketInput {
   subject: string;
   category: TicketCategory;
@@ -141,6 +149,20 @@ export const adminSupportApi = {
     request<{ data: Announcement }>(`/admin/announcements/${id}`, { method: "PATCH", body }),
   deleteAnnouncement: (id: string) =>
     request<void>(`/admin/announcements/${id}`, { method: "DELETE" }),
+  cannedResponses: () =>
+    request<{ data: CannedResponse[] }>("/admin/ticket-canned-responses"),
+  createCannedResponse: (body: { title: string; body: string }) =>
+    request<{ data: CannedResponse }>("/admin/ticket-canned-responses", {
+      method: "POST",
+      body,
+    }),
+  updateCannedResponse: (id: string, body: { title: string; body: string }) =>
+    request<{ data: CannedResponse }>(`/admin/ticket-canned-responses/${id}`, {
+      method: "PATCH",
+      body,
+    }),
+  deleteCannedResponse: (id: string) =>
+    request<void>(`/admin/ticket-canned-responses/${id}`, { method: "DELETE" }),
 };
 
 export const ticketStatusTone: Record<string, "info" | "warning" | "success" | "muted"> = {

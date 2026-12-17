@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use chrono::Utc;
@@ -36,6 +37,10 @@ pub fn routes() -> Router<AppState> {
         .route("/client/servers/{uuid}/power", post(power))
         .route("/client/servers/{uuid}/command", post(command))
         .route("/client/servers/{uuid}/activity", get(activity))
+        .route(
+            "/client/servers/{uuid}/activity/export",
+            get(activity_export),
+        )
         .route("/client/servers/{uuid}/settings", patch(rename))
         .route(
             "/client/servers/{uuid}/subusers",
@@ -543,6 +548,74 @@ async fn activity(
     .fetch_all(&state.db)
     .await?;
     Ok(Json(helpers::collection(rows, total, page, per_page)))
+}
+
+async fn activity_export(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path(uuid): Path<String>,
+) -> ApiResult<Response> {
+    let access = require_server(&state, &auth.user, &uuid, Some("activity.read")).await?;
+    let rows = sqlx::query_as::<_, ActivityRow>(
+        "select * from (
+            select a.id, a.event, a.metadata, a.ip, a.created_at, u.username
+            from server_activities a left join users u on u.id = a.user_id
+            where a.server_id = $1
+            order by a.created_at desc
+            limit 10000
+         ) recent order by recent.created_at asc",
+    )
+    .bind(access.server.id)
+    .fetch_all(&state.db)
+    .await?;
+
+    let mut csv = String::from("id,created_at,event,user,ip,metadata\n");
+    for row in rows {
+        let metadata = serde_json::to_string(&row.metadata).unwrap_or_else(|_| "{}".into());
+        let fields = [
+            row.id.to_string(),
+            row.created_at.to_rfc3339(),
+            row.event,
+            row.username.unwrap_or_default(),
+            row.ip,
+            metadata,
+        ];
+        csv.push_str(
+            &fields
+                .iter()
+                .map(|field| csv_field(field))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+        csv.push('\n');
+    }
+
+    let filename = format!("server-{}-activity.csv", access.server.uuid_short);
+    let mut response = csv.into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    if let Ok(value) =
+        header::HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
+    {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_DISPOSITION, value);
+    }
+    Ok(response)
+}
+
+fn csv_field(value: &str) -> String {
+    let value = if matches!(
+        value.trim_start().chars().next(),
+        Some('=' | '+' | '-' | '@')
+    ) {
+        format!("'{value}")
+    } else {
+        value.to_string()
+    };
+    format!("\"{}\"", value.replace('"', "\"\""))
 }
 
 #[derive(Deserialize)]

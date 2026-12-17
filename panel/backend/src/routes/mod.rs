@@ -12,7 +12,9 @@ pub mod insights;
 pub mod nodes;
 pub mod remote;
 pub mod schedules;
+pub mod search;
 pub mod security;
+pub mod snapshot;
 pub mod support;
 pub mod system;
 pub mod update;
@@ -53,6 +55,8 @@ pub fn router(state: AppState) -> Router {
         .merge(support::routes())
         .merge(system::routes())
         .merge(security::routes())
+        .merge(search::routes())
+        .merge(snapshot::routes())
         .merge(remote::routes())
         .merge(update::routes());
 

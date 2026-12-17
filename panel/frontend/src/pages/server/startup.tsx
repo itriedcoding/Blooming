@@ -1,10 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Info, Save } from "lucide-react";
+import { Download, Info, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
+import { snapshotApi, type StartupSnapshot } from "@/lib/features/snapshot";
 import type { ServerVariable } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,6 +61,9 @@ export default function StartupPage() {
 
   const [environment, setEnvironment] = useState<Record<string, string>>({});
   const [image, setImage] = useState("");
+  const [pendingImport, setPendingImport] = useState<StartupSnapshot | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const canExport = can("startup.read");
 
   useEffect(() => {
     if (!startup.data) return;
@@ -85,6 +97,60 @@ export default function StartupPage() {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
+  const exportConfig = useMutation({
+    mutationFn: async () => {
+      const { data } = await snapshotApi.export(uuid);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `server-${server.uuid_short}-startup.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      return data;
+    },
+    onSuccess: () => toast.success("Configuration exported"),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const importConfig = useMutation({
+    mutationFn: (snapshot: StartupSnapshot) => snapshotApi.import(uuid, snapshot),
+    onSuccess: (result) => {
+      const count = result.data.changed.length;
+      toast.success(count > 0 ? `Configuration imported (${count} variable${count === 1 ? "" : "s"} changed)` : "Configuration imported");
+      if (result.meta.node_sync !== "ok") {
+        toast.warning("Imported, but the node did not acknowledge the change yet");
+      }
+      setPendingImport(null);
+      void queryClient.invalidateQueries({ queryKey: ["startup", uuid] });
+      void queryClient.invalidateQueries({ queryKey: ["server", uuid] });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const onPickFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as Partial<StartupSnapshot>;
+      if (!parsed || typeof parsed !== "object" || typeof parsed.environment !== "object" || parsed.environment === null) {
+        throw new Error("invalid snapshot file: missing environment object");
+      }
+      setPendingImport({
+        version: 1,
+        exported_at: typeof parsed.exported_at === "string" ? parsed.exported_at : "",
+        server: parsed.server ?? { name: "", uuid_short: "" },
+        egg: parsed.egg ?? { name: "" },
+        startup: typeof parsed.startup === "string" ? parsed.startup : "",
+        image: typeof parsed.image === "string" ? parsed.image : "",
+        environment: parsed.environment,
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? `Could not read snapshot: ${error.message}` : "Could not read snapshot file");
+    }
+  };
+
   if (startup.isLoading) {
     return (
       <Card>
@@ -117,18 +183,53 @@ export default function StartupPage() {
             Runtime image and egg variables used to render the launch command.
           </p>
         </div>
-        {editable ? (
-          <Button
-            size="sm"
-            disabled={save.isPending || requiredMissing.length > 0}
-            onClick={() => save.mutate()}
-          >
-            {save.isPending ? <Spinner /> : <Save className="h-3.5 w-3.5" />}
-            Save changes
-          </Button>
-        ) : (
-          <Badge variant="outline">Read only</Badge>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {canExport ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={exportConfig.isPending}
+              onClick={() => exportConfig.mutate()}
+            >
+              {exportConfig.isPending ? <Spinner /> : <Download className="h-3.5 w-3.5" />}
+              Export config
+            </Button>
+          ) : null}
+          {editable ? (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  void onPickFile(file);
+                }}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={importConfig.isPending}
+                onClick={() => fileInput.current?.click()}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Import config
+              </Button>
+              <Button
+                size="sm"
+                disabled={save.isPending || requiredMissing.length > 0}
+                onClick={() => save.mutate()}
+              >
+                {save.isPending ? <Spinner /> : <Save className="h-3.5 w-3.5" />}
+                Save changes
+              </Button>
+            </>
+          ) : (
+            <Badge variant="outline">Read only</Badge>
+          )}
+        </div>
       </div>
 
       <Card>
@@ -251,6 +352,53 @@ export default function StartupPage() {
         Values are validated against the egg rules. If a required variable is empty the panel refuses
         the save instead of writing an unrenderable startup command.
       </div>
+
+      <Dialog open={pendingImport !== null} onOpenChange={(open) => !open && !importConfig.isPending && setPendingImport(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Import configuration</DialogTitle>
+            <DialogDescription>
+              Apply this snapshot to {server.name}? It overwrites the current runtime image and the
+              user-editable variables listed in the file. Other variables stay unchanged.
+            </DialogDescription>
+          </DialogHeader>
+          {pendingImport ? (
+            <div className="space-y-2 rounded border border-neutral-900 bg-neutral-950/50 p-3 text-[11px] text-neutral-400">
+              <div className="flex flex-wrap items-center gap-2">
+                {pendingImport.server.name ? (
+                  <Badge variant="outline">{pendingImport.server.name}</Badge>
+                ) : null}
+                {pendingImport.egg.name ? <Badge variant="outline">{pendingImport.egg.name}</Badge> : null}
+                <span className="text-[10.5px] text-neutral-600">
+                  {Object.keys(pendingImport.environment).length} variable
+                  {Object.keys(pendingImport.environment).length === 1 ? "" : "s"}
+                </span>
+              </div>
+              {pendingImport.image ? (
+                <div className="truncate font-mono text-[10.5px] text-neutral-500">{pendingImport.image}</div>
+              ) : null}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={importConfig.isPending}
+              onClick={() => setPendingImport(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={importConfig.isPending || !pendingImport}
+              onClick={() => pendingImport && importConfig.mutate(pendingImport)}
+            >
+              {importConfig.isPending ? <Spinner /> : <Upload className="h-3.5 w-3.5" />}
+              Import configuration
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
+import { bulkServerAction, type BulkServerAction } from "@/lib/features/adminBulk";
 import { formatMegabytes, formatRelative, serverAddress } from "@/lib/utils";
 import type { ServerSummary } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -311,41 +312,29 @@ export default function AdminServersPage() {
   });
 
   const bulkSuspend = useMutation({
-    mutationFn: async ({
-      servers: targets,
-      suspended,
-    }: {
-      servers: ServerSummary[];
-      suspended: boolean;
-    }) => {
-      const failed: string[] = [];
-      let succeeded = 0;
-      for (const target of targets) {
-        try {
-          if (suspended) await api.admin.suspend(target.uuid);
-          else await api.admin.unsuspend(target.uuid);
-          succeeded += 1;
-        } catch (error) {
-          failed.push(`${target.name}: ${message(error, "failed")}`);
-        }
-      }
-      return { succeeded, failed, suspended };
-    },
-    onSuccess: ({ succeeded, failed, suspended }) => {
+    mutationFn: ({ action, uuids }: { action: BulkServerAction; uuids: string[] }) =>
+      bulkServerAction(action, uuids),
+    onSuccess: (result) => {
+      const { action, results, succeeded, failed } = result.data;
+      const past =
+        action === "suspend" ? "suspended" : action === "unsuspend" ? "unsuspended" : "deleted";
       if (succeeded > 0) {
-        toast.success(
-          `${suspended ? "Suspended" : "Unsuspended"} ${succeeded} server${succeeded === 1 ? "" : "s"}`,
-        );
+        toast.success(`${succeeded} server${succeeded === 1 ? "" : "s"} ${past}`);
       }
-      if (failed.length > 0) {
-        toast.error(`${failed.length} server${failed.length === 1 ? "" : "s"} could not be updated`, {
-          description: failed.slice(0, 3).join(" · "),
+      if (failed > 0) {
+        const details = results
+          .filter((entry) => !entry.ok)
+          .slice(0, 3)
+          .map((entry) => `${entry.name ?? entry.uuid}: ${entry.error}`)
+          .join(" · ");
+        toast.error(`${failed} server${failed === 1 ? "" : "s"} could not be ${past}`, {
+          description: details,
         });
       }
       setSelected([]);
       invalidate();
     },
-    onError: (error) => toast.error(message(error, "Bulk suspension failed")),
+    onError: (error) => toast.error(message(error, "Bulk action failed")),
   });
 
   const bulkReinstall = useMutation({
@@ -524,7 +513,7 @@ export default function AdminServersPage() {
               confirmLabel="Suspend"
               destructive
               pending={bulkSuspend.isPending}
-              onConfirm={() => bulkSuspend.mutate({ servers: selectedServers, suspended: true })}
+              onConfirm={() => bulkSuspend.mutate({ action: "suspend", uuids: selected })}
               trigger={
                 <Button
                   variant="secondary"
@@ -542,11 +531,30 @@ export default function AdminServersPage() {
               size="sm"
               className="h-7 px-2 text-[10.5px]"
               disabled={bulkSuspend.isPending}
-              onClick={() => bulkSuspend.mutate({ servers: selectedServers, suspended: false })}
+              onClick={() => bulkSuspend.mutate({ action: "unsuspend", uuids: selected })}
             >
               <Power className="h-3 w-3" />
               Unsuspend
             </Button>
+            <ConfirmDialog
+              title="Delete selected servers"
+              description={`Delete ${selected.length} selected server${selected.length === 1 ? "" : "s"}? Containers, files on the node and panel records are removed permanently. This cannot be undone.`}
+              confirmLabel="Delete servers"
+              destructive
+              pending={bulkSuspend.isPending}
+              onConfirm={() => bulkSuspend.mutate({ action: "delete", uuids: selected })}
+              trigger={
+                <Button
+                  variant="destructive-outline"
+                  size="sm"
+                  className="h-7 px-2 text-[10.5px]"
+                  disabled={bulkSuspend.isPending}
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Delete
+                </Button>
+              }
+            />
             <ConfirmDialog
               title="Reinstall selected servers"
               description={`Reinstall ${selected.length} selected server${selected.length === 1 ? "" : "s"}? The install script runs again and existing server files may be replaced depending on the egg.`}

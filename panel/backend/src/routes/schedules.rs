@@ -31,6 +31,10 @@ pub fn routes() -> Router<AppState> {
             "/client/servers/{uuid}/schedules/{schedule}/tasks/{task}",
             delete(delete_task),
         )
+        .route(
+            "/client/servers/{uuid}/schedules/{schedule}/runs",
+            get(runs),
+        )
 }
 
 pub fn build_expression(
@@ -149,6 +153,37 @@ async fn list(
         data.push(schedule_json(schedule, tasks));
     }
     Ok(Json(helpers::ok(data)))
+}
+
+#[derive(Debug, FromRow, serde::Serialize)]
+struct ScheduleRun {
+    id: i64,
+    status: String,
+    error: String,
+    tasks_run: i32,
+    started_at: DateTime<Utc>,
+    finished_at: Option<DateTime<Utc>>,
+}
+
+async fn runs(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path((uuid, schedule)): Path<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    let access = require_server(&state, &auth.user, &uuid, Some("schedule.read")).await?;
+    let schedule = load_schedule(&state, access.server.id, &schedule).await?;
+    let rows = sqlx::query_as::<_, ScheduleRun>(
+        "select id, status, error, tasks_run, started_at, finished_at
+         from schedule_runs
+         where schedule_id = $1 and server_id = $2
+         order by started_at desc, id desc
+         limit 20",
+    )
+    .bind(schedule.id)
+    .bind(access.server.id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(helpers::ok(rows)))
 }
 
 async fn detail(

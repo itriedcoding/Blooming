@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarClock, History, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
-import { cronLabel, formatRelative } from "@/lib/utils";
+import { automationApi } from "@/lib/features/automation";
+import { cronLabel, formatDateTime, formatRelative } from "@/lib/utils";
 import type { Schedule } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -110,11 +111,18 @@ export default function SchedulesPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Schedule | null>(null);
   const [form, setForm] = useState<ScheduleForm>(emptyForm());
+  const [historyFor, setHistoryFor] = useState<Schedule | null>(null);
 
   const schedules = useQuery({
     queryKey: ["schedules", uuid],
     queryFn: async () => (await api.schedules.list(uuid)).data,
     enabled: Boolean(uuid),
+  });
+
+  const runs = useQuery({
+    queryKey: ["schedule-runs", uuid, historyFor?.id],
+    queryFn: async () => (await automationApi.scheduleRuns(uuid, historyFor!.id)).data,
+    enabled: historyFor !== null,
   });
 
   const invalidate = () => {
@@ -287,6 +295,13 @@ export default function SchedulesPage() {
                       onCheckedChange={() => toggle.mutate(schedule)}
                       aria-label={schedule.active ? "Pause schedule" : "Activate schedule"}
                     />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setHistoryFor(schedule)}
+                    >
+                      <History className="h-3.5 w-3.5" /> History
+                    </Button>
                     {can("schedule.update") ? (
                       <Button
                         variant="ghost"
@@ -522,6 +537,79 @@ export default function SchedulesPage() {
             <Button disabled={invalid || submit.isPending} onClick={() => submit.mutate()}>
               {submit.isPending ? <Spinner /> : null}
               {editing ? "Save schedule" : "Create schedule"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={historyFor !== null} onOpenChange={(next) => !next && setHistoryFor(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Run history</DialogTitle>
+            <DialogDescription>
+              The last 20 executions of “{historyFor?.name}”. Each schedule keeps the 50 most recent
+              runs.
+            </DialogDescription>
+          </DialogHeader>
+          {runs.isLoading ? (
+            <Card>
+              <CardContent className="flex items-center gap-2 py-6 text-xs text-neutral-500">
+                <Spinner /> Loading runs…
+              </CardContent>
+            </Card>
+          ) : runs.isError ? (
+            <ErrorNotice message={errorMessage(runs.error)} />
+          ) : (runs.data ?? []).length === 0 ? (
+            <p className="rounded border border-dashed border-neutral-800 px-3 py-6 text-center text-[11px] text-neutral-600">
+              This schedule has not run yet.
+            </p>
+          ) : (
+            <div className="max-h-[360px] space-y-2 overflow-y-auto">
+              {(runs.data ?? []).map((run) => {
+                const seconds = run.finished_at
+                  ? Math.max(
+                      0,
+                      Math.round(
+                        (new Date(run.finished_at).getTime() - new Date(run.started_at).getTime()) /
+                          1000,
+                      ),
+                    )
+                  : null;
+                return (
+                  <div
+                    key={run.id}
+                    className="flex flex-col gap-1.5 rounded border border-neutral-900 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={run.status === "success" ? "success" : "danger"}>
+                          {run.status}
+                        </Badge>
+                        <span
+                          className="text-[10.5px] text-neutral-500"
+                          title={formatDateTime(run.started_at)}
+                        >
+                          {formatRelative(run.started_at)}
+                        </span>
+                        <span className="text-[10.5px] text-neutral-600">
+                          {run.tasks_run} task{run.tasks_run === 1 ? "" : "s"} ·{" "}
+                          {seconds === null ? "running…" : `${seconds}s`}
+                        </span>
+                      </div>
+                      {run.error ? (
+                        <div className="mt-1 break-words text-[10.5px] text-red-400">
+                          {run.error}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setHistoryFor(null)}>
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>

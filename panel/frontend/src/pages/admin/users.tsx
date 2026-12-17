@@ -1,9 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut, Pencil, Plus, ShieldCheck, Trash2, Users as UsersIcon } from "lucide-react";
+import {
+  Lock,
+  LockOpen,
+  LogOut,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  Users as UsersIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
+import { bulkUserAction, type BulkUserAction } from "@/lib/features/adminBulk";
 import { systemApi } from "@/lib/features/system";
 import { formatDateTime, formatMegabytes, formatRelative } from "@/lib/utils";
 import type { User } from "@/lib/types";
@@ -11,6 +21,7 @@ import { useAuthStore } from "@/stores/auth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -104,6 +115,11 @@ export default function AdminUsersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
   const [form, setForm] = useState<UserFormState>(emptyForm);
+  const [selected, setSelected] = useState<string[]>([]);
+
+  useEffect(() => {
+    setSelected([]);
+  }, [page, search]);
 
   const users = useQuery({
     queryKey: ["admin-users", page, search],
@@ -187,9 +203,48 @@ export default function AdminUsersPage() {
     onError: (error) => toast.error(error instanceof ApiError ? error.message : "Unable to delete user"),
   });
 
+  const bulkUsers = useMutation({
+    mutationFn: ({ action, ids }: { action: BulkUserAction; ids: string[] }) =>
+      bulkUserAction(action, ids),
+    onSuccess: (result) => {
+      const { action, results, succeeded, failed } = result.data;
+      const past =
+        action === "suspend"
+          ? "suspended"
+          : action === "unsuspend"
+            ? "unsuspended"
+            : action === "revoke_sessions"
+              ? "signed out"
+              : "deleted";
+      if (succeeded > 0) {
+        toast.success(`${succeeded} user${succeeded === 1 ? "" : "s"} ${past}`);
+      }
+      if (failed > 0) {
+        const details = results
+          .filter((entry) => !entry.ok)
+          .slice(0, 3)
+          .map((entry) => `${entry.username ?? entry.id}: ${entry.error}`)
+          .join(" · ");
+        toast.error(`${failed} user${failed === 1 ? "" : "s"} could not be ${past}`, {
+          description: details,
+        });
+      }
+      setSelected([]);
+      invalidate();
+    },
+    onError: (error) =>
+      toast.error(error instanceof ApiError ? error.message : "Bulk action failed"),
+  });
+
   const submitting = createUser.isPending || updateUser.isPending;
   const list = users.data?.data ?? [];
   const meta = users.data?.meta;
+  const selectable = list.filter(
+    (user) => user.id !== currentUser?.id && (isRoot || !user.root_admin),
+  );
+  const allSelected =
+    selectable.length > 0 && selectable.every((user) => selected.includes(user.id));
+  const someSelected = selectable.some((user) => selected.includes(user.id));
 
   return (
     <div>
@@ -227,8 +282,76 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
+        {selected.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-neutral-900 bg-neutral-950/60 px-3 py-2">
+            <span className="mr-1 text-[11px] text-neutral-400">
+              {selected.length} selected
+            </span>
+            <ConfirmDialog
+              title="Suspend selected users"
+              description={`Suspend ${selected.length} selected user${selected.length === 1 ? "" : "s"}? Active sessions are signed out and sign-in is blocked until unsuspended.`}
+              confirmLabel="Suspend"
+              destructive
+              pending={bulkUsers.isPending}
+              onConfirm={() => bulkUsers.mutate({ action: "suspend", ids: selected })}
+              trigger={
+                <Button variant="secondary" size="sm" className="h-7 px-2 text-[10.5px]" disabled={bulkUsers.isPending}>
+                  <Lock className="h-3 w-3" />
+                  Suspend
+                </Button>
+              }
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-7 px-2 text-[10.5px]"
+              disabled={bulkUsers.isPending}
+              onClick={() => bulkUsers.mutate({ action: "unsuspend", ids: selected })}
+            >
+              <LockOpen className="h-3 w-3" />
+              Unsuspend
+            </Button>
+            <ConfirmDialog
+              title="Revoke selected sessions"
+              description={`Sign ${selected.length} selected user${selected.length === 1 ? "" : "s"} out of every browser and device? API keys keep working.`}
+              confirmLabel="Revoke sessions"
+              destructive={false}
+              pending={bulkUsers.isPending}
+              onConfirm={() => bulkUsers.mutate({ action: "revoke_sessions", ids: selected })}
+              trigger={
+                <Button variant="secondary" size="sm" className="h-7 px-2 text-[10.5px]" disabled={bulkUsers.isPending}>
+                  <LogOut className="h-3 w-3" />
+                  Revoke sessions
+                </Button>
+              }
+            />
+            <ConfirmDialog
+              title="Delete selected users"
+              description={`Delete ${selected.length} selected user${selected.length === 1 ? "" : "s"}? Accounts that still own servers are skipped. This cannot be undone.`}
+              confirmLabel="Delete users"
+              destructive
+              pending={bulkUsers.isPending}
+              onConfirm={() => bulkUsers.mutate({ action: "delete", ids: selected })}
+              trigger={
+                <Button variant="destructive-outline" size="sm" className="h-7 px-2 text-[10.5px]" disabled={bulkUsers.isPending}>
+                  <Trash2 className="h-3 w-3" />
+                  Delete
+                </Button>
+              }
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-[10.5px] text-neutral-500"
+              onClick={() => setSelected([])}
+            >
+              Clear
+            </Button>
+          </div>
+        ) : null}
+
         {users.isLoading ? (
-          <LoadingTable rows={6} columns={5} />
+          <LoadingTable rows={6} columns={6} />
         ) : users.error ? (
           <div className="p-3">
             <ErrorNotice
@@ -245,6 +368,16 @@ export default function AdminUsersPage() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-8 pr-0">
+                  <Checkbox
+                    checked={allSelected ? true : someSelected ? "indeterminate" : false}
+                    disabled={selectable.length === 0}
+                    onCheckedChange={(checked) =>
+                      setSelected(checked ? selectable.map((user) => user.id) : [])
+                    }
+                    aria-label="Select all users on this page"
+                  />
+                </TableHead>
                 <TableHead>User</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Servers</TableHead>
@@ -254,8 +387,25 @@ export default function AdminUsersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {list.map((user) => (
+              {list.map((user) => {
+                const locked =
+                  user.id === currentUser?.id || (!isRoot && user.root_admin);
+                return (
                 <TableRow key={user.id}>
+                  <TableCell className="w-8 pr-0">
+                    <Checkbox
+                      checked={selected.includes(user.id)}
+                      disabled={locked}
+                      onCheckedChange={(checked) =>
+                        setSelected((current) =>
+                          checked
+                            ? Array.from(new Set([...current, user.id]))
+                            : current.filter((id) => id !== user.id),
+                        )
+                      }
+                      aria-label={`Select ${user.username}`}
+                    />
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-[10px] font-medium text-neutral-200">
@@ -353,7 +503,8 @@ export default function AdminUsersPage() {
                     </div>
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         )}

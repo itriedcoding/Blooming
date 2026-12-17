@@ -52,6 +52,14 @@ pub fn routes() -> Router<AppState> {
             "/admin/announcements/{id}",
             patch(update_announcement).delete(delete_announcement),
         )
+        .route(
+            "/admin/ticket-canned-responses",
+            get(list_canned_responses).post(create_canned_response),
+        )
+        .route(
+            "/admin/ticket-canned-responses/{id}",
+            patch(update_canned_response).delete(delete_canned_response),
+        )
 }
 
 const TICKET_SELECT: &str = "
@@ -1143,6 +1151,181 @@ async fn delete_announcement(
         "announcement",
         id,
         json!({}),
+        &ip,
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------
+// Canned ticket replies
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct CannedResponse {
+    pub id: Uuid,
+    pub title: String,
+    pub body: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+struct CannedResponseRequest {
+    title: String,
+    body: String,
+}
+
+fn validate_canned_request(request: &CannedResponseRequest) -> ApiResult<(String, String)> {
+    let title = helpers::validate_name(&request.title, "title", 1, 80)?;
+    let body = helpers::validate_name(&request.body, "body", 1, 8000)?;
+    Ok((title, body))
+}
+
+async fn canned_title_taken(
+    state: &AppState,
+    title: &str,
+    exclude: Option<Uuid>,
+) -> ApiResult<bool> {
+    let taken: bool = sqlx::query_scalar(
+        "select exists (
+            select 1 from ticket_canned_responses
+            where lower(title) = lower($1) and ($2::uuid is null or id <> $2)
+         )",
+    )
+    .bind(title)
+    .bind(exclude)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(taken)
+}
+
+async fn load_canned_response(state: &AppState, id: &str) -> ApiResult<CannedResponse> {
+    let id = Uuid::parse_str(id).map_err(|_| ApiError::not_found("canned response not found"))?;
+    sqlx::query_as::<_, CannedResponse>(
+        "select id, title, body, created_at, updated_at
+         from ticket_canned_responses where id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| ApiError::not_found("canned response not found"))
+}
+
+async fn list_canned_responses(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+) -> ApiResult<Json<Value>> {
+    auth.require_admin()?;
+    let rows = sqlx::query_as::<_, CannedResponse>(
+        "select id, title, body, created_at, updated_at
+         from ticket_canned_responses order by lower(title)",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(helpers::ok(rows)))
+}
+
+async fn create_canned_response(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    headers: HeaderMap,
+    Json(request): Json<CannedResponseRequest>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    auth.require_admin()?;
+    let (title, body) = validate_canned_request(&request)?;
+    if canned_title_taken(&state, &title, None).await? {
+        return Err(ApiError::conflict(
+            "a canned response with that title already exists",
+        ));
+    }
+    let response = sqlx::query_as::<_, CannedResponse>(
+        "insert into ticket_canned_responses (title, body, created_by)
+         values ($1, $2, $3)
+         returning id, title, body, created_at, updated_at",
+    )
+    .bind(&title)
+    .bind(&body)
+    .bind(auth.user.id)
+    .fetch_one(&state.db)
+    .await?;
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "ticket_canned_response.created",
+        "ticket_canned_response",
+        response.id,
+        json!({ "title": response.title }),
+        &ip,
+    )
+    .await;
+    Ok((StatusCode::CREATED, Json(helpers::ok(response))))
+}
+
+async fn update_canned_response(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<CannedResponseRequest>,
+) -> ApiResult<Json<Value>> {
+    auth.require_admin()?;
+    let existing = load_canned_response(&state, &id).await?;
+    let (title, body) = validate_canned_request(&request)?;
+    if canned_title_taken(&state, &title, Some(existing.id)).await? {
+        return Err(ApiError::conflict(
+            "a canned response with that title already exists",
+        ));
+    }
+    let response = sqlx::query_as::<_, CannedResponse>(
+        "update ticket_canned_responses
+         set title = $1, body = $2, updated_at = now()
+         where id = $3
+         returning id, title, body, created_at, updated_at",
+    )
+    .bind(&title)
+    .bind(&body)
+    .bind(existing.id)
+    .fetch_one(&state.db)
+    .await?;
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "ticket_canned_response.updated",
+        "ticket_canned_response",
+        response.id,
+        json!({ "title": response.title }),
+        &ip,
+    )
+    .await;
+    Ok(Json(helpers::ok(response)))
+}
+
+async fn delete_canned_response(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> ApiResult<StatusCode> {
+    auth.require_admin()?;
+    let existing = load_canned_response(&state, &id).await?;
+    sqlx::query("delete from ticket_canned_responses where id = $1")
+        .bind(existing.id)
+        .execute(&state.db)
+        .await?;
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "ticket_canned_response.deleted",
+        "ticket_canned_response",
+        existing.id,
+        json!({ "title": existing.title }),
         &ip,
     )
     .await;

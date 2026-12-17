@@ -11,12 +11,14 @@ import {
   Search,
   Server,
   Settings,
+  Ticket,
   UserRound,
   Users,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { ServerSummary } from "@/lib/types";
+import { EMPTY_SEARCH, searchApi } from "@/lib/features/search";
 import { useAuthStore } from "@/stores/auth";
 import {
   Dialog,
@@ -135,6 +137,7 @@ export function CommandPalette({ open, onOpenChange }: PaletteProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
+  const [debounced, setDebounced] = useState("");
   const [active, setActive] = useState(0);
   const permissions = useAuthStore((state) => state.permissions);
 
@@ -147,10 +150,30 @@ export function CommandPalette({ open, onOpenChange }: PaletteProps) {
   useEffect(() => {
     if (!open) return;
     setQuery("");
+    setDebounced("");
     setActive(0);
     const frame = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open]);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) {
+      setDebounced("");
+      return;
+    }
+    const timer = window.setTimeout(() => setDebounced(term), 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const searchTerm = debounced.slice(0, 100);
+  const globalSearch = useQuery({
+    queryKey: ["global-search", searchTerm],
+    queryFn: async ({ signal }) => (await searchApi.search(searchTerm, signal)).data,
+    enabled: open && searchTerm.length >= 2,
+    staleTime: 15_000,
+    retry: false,
+  });
 
   const entries = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -166,8 +189,73 @@ export function CommandPalette({ open, onOpenChange }: PaletteProps) {
       .filter(matches)
       .sort((a, b) => a.label.localeCompare(b.label))
       .slice(0, normalized ? 12 : 5);
-    return [...matchedPages, ...matchedServers];
-  }, [query, permissions.admin, servers.data]);
+    const base = [...matchedPages, ...matchedServers];
+
+    if (searchTerm.length < 2 || !globalSearch.data) return base;
+
+    const results = globalSearch.data;
+    const seenServers = new Set(
+      base.filter((entry) => entry.section === "Servers").map((entry) => entry.to),
+    );
+    const isAdmin = permissions.admin;
+    const extra: PaletteEntry[] = [
+      ...results.servers
+        .filter((server) => !seenServers.has(`/servers/${server.uuid}`))
+        .map((server) => ({
+          key: `search-server-${server.uuid}`,
+          label: server.name,
+          description: `${server.node_name} · ${server.suspended ? "suspended" : server.status}`,
+          to: `/servers/${server.uuid}`,
+          section: "Servers",
+          icon: Server,
+        })),
+      ...results.tickets.map((ticket) => ({
+        key: `search-ticket-${ticket.uuid}`,
+        label: ticket.subject,
+        description: `Ticket · ${ticket.status} · ${ticket.owner_username}`,
+        to: isAdmin ? "/admin/support" : "/support",
+        section: "Tickets",
+        icon: Ticket,
+      })),
+      ...results.users.map((user) => ({
+        key: `search-user-${user.id}`,
+        label: user.name,
+        description: `${user.username} · ${user.email}`,
+        to: "/admin/users",
+        section: "Users",
+        icon: UserRound,
+      })),
+      ...results.eggs.map((egg) => ({
+        key: `search-egg-${egg.id}`,
+        label: egg.name,
+        description: "Egg template",
+        to: `/admin/eggs/${egg.id}`,
+        section: "Eggs",
+        icon: Package,
+      })),
+      ...results.nodes.map((node) => ({
+        key: `search-node-${node.id}`,
+        label: node.name,
+        description: `${node.fqdn}${node.maintenance ? " · maintenance" : ""}`,
+        to: `/admin/nodes/${node.id}`,
+        section: "Nodes",
+        icon: Network,
+      })),
+    ];
+    return [...base, ...extra];
+  }, [query, permissions.admin, servers.data, searchTerm, globalSearch.data]);
+
+  const searching = query.trim().length >= 2 && (searchTerm.length < 2 || globalSearch.isFetching);
+  const totalResults = useMemo(() => {
+    const data = globalSearch.data ?? EMPTY_SEARCH;
+    return (
+      data.servers.length +
+      data.tickets.length +
+      data.users.length +
+      data.eggs.length +
+      data.nodes.length
+    );
+  }, [globalSearch.data]);
 
   useEffect(() => {
     setActive((current) => Math.min(current, Math.max(entries.length - 1, 0)));
@@ -228,7 +316,9 @@ export function CommandPalette({ open, onOpenChange }: PaletteProps) {
         <div ref={listRef} className="max-h-[min(26rem,55vh)] overflow-y-auto p-1.5">
           {entries.length === 0 ? (
             <div className="px-3 py-10 text-center text-[11.5px] text-neutral-600">
-              {servers.isLoading ? "Loading servers…" : "No matching servers or pages."}
+              {servers.isLoading || searching
+                ? "Searching…"
+                : "No matching servers, pages, or records."}
             </div>
           ) : (
             entries.map((entry, index) => {
@@ -275,7 +365,13 @@ export function CommandPalette({ open, onOpenChange }: PaletteProps) {
 
         <div className="flex items-center justify-between border-t border-neutral-900 px-3.5 py-2 text-[9.5px] text-neutral-700">
           <span>↑↓ to navigate · ↵ to open</span>
-          <span>{servers.data?.length ?? 0} servers</span>
+          <span>
+            {searchTerm.length >= 2
+              ? searching
+                ? "Searching…"
+                : `${totalResults} result${totalResults === 1 ? "" : "s"}`
+              : `${servers.data?.length ?? 0} servers`}
+          </span>
         </div>
       </DialogContent>
     </Dialog>

@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   BellRing,
   CheckCircle2,
+  Download,
   HeartPulse,
   RefreshCw,
   ShieldCheck,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api";
+import { dataApi, downloadUrl } from "@/lib/features/data";
 import { cn, formatBytes, formatPercent, formatRelative } from "@/lib/utils";
 import {
   insightsApi,
@@ -44,6 +46,8 @@ const metricLabels: Record<AlertMetric, string> = {
 };
 
 const defaultThreshold: Record<AlertMetric, number> = { cpu: 90, memory: 85, disk: 85 };
+
+const rangeHours: Record<InsightRange, number> = { "1h": 1, "6h": 6, "24h": 24, "7d": 168 };
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : "The monitoring request failed.";
@@ -109,6 +113,14 @@ export default function InsightsPage() {
             Sampled every minute from the node daemon · retained for 7 days
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => downloadUrl(dataApi.metricsExportUrl(uuid, rangeHours[range]))}
+        >
+          <Download className="h-3.5 w-3.5" /> Export CSV
+        </Button>
         <div className="flex items-center gap-1 rounded border border-neutral-900 p-0.5">
           {ranges.map((option) => (
             <button
@@ -138,6 +150,7 @@ export default function InsightsPage() {
           >
             <RefreshCw className={cn("h-3.5 w-3.5", history.isFetching && "animate-spin")} />
           </Button>
+        </div>
         </div>
       </div>
 

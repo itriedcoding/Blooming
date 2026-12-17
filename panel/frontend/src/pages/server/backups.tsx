@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Download, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Archive, Download, Lock, LockOpen, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { formatBytes, formatDateTime, formatRelative } from "@/lib/utils";
-import type { Backup } from "@/lib/types";
+import { dataApi, type LockableBackup } from "@/lib/features/data";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -46,7 +46,7 @@ export default function BackupsPage() {
 
   const backups = useQuery({
     queryKey: ["backups", uuid],
-    queryFn: async () => (await api.backups.list(uuid)).data,
+    queryFn: async () => (await api.backups.list(uuid)).data as LockableBackup[],
     enabled: Boolean(uuid),
     refetchInterval: (query) =>
       query.state.data?.some((backup) => activeStatuses.has(backup.status)) ? 4_000 : false,
@@ -77,7 +77,7 @@ export default function BackupsPage() {
   });
 
   const remove = useMutation({
-    mutationFn: (backup: Backup) => api.backups.remove(uuid, backup.uuid),
+    mutationFn: (backup: LockableBackup) => api.backups.remove(uuid, backup.uuid),
     onSuccess: () => {
       toast.success("Backup deleted");
       invalidate();
@@ -86,9 +86,19 @@ export default function BackupsPage() {
   });
 
   const restore = useMutation({
-    mutationFn: (backup: Backup) => api.backups.restore(uuid, backup.uuid),
+    mutationFn: (backup: LockableBackup) => api.backups.restore(uuid, backup.uuid),
     onSuccess: () => {
       toast.success("Restore queued");
+      invalidate();
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const toggleLock = useMutation({
+    mutationFn: ({ backup, locked }: { backup: LockableBackup; locked: boolean }) =>
+      dataApi.setBackupLock(uuid, backup.uuid, locked),
+    onSuccess: (result) => {
+      toast.success(result.data.locked ? "Backup locked" : "Backup unlocked");
       invalidate();
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -154,6 +164,11 @@ export default function BackupsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-[13px] font-medium text-neutral-100">{backup.name}</span>
                       <StatusBadge status={backup.status} />
+                      {backup.locked ? (
+                        <Badge variant="outline" className="gap-1">
+                          <Lock className="h-2.5 w-2.5" /> locked
+                        </Badge>
+                      ) : null}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-neutral-600">
                       <span className="tabular">{backup.bytes > 0 ? formatBytes(backup.bytes) : "—"}</span>
@@ -169,6 +184,22 @@ export default function BackupsPage() {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
+                  {can("backup.delete") ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      title={backup.locked ? "Unlock backup" : "Lock backup"}
+                      aria-label={backup.locked ? `Unlock ${backup.name}` : `Lock ${backup.name}`}
+                      disabled={toggleLock.isPending}
+                      onClick={() => toggleLock.mutate({ backup, locked: !backup.locked })}
+                    >
+                      {backup.locked ? (
+                        <LockOpen className="h-3.5 w-3.5" />
+                      ) : (
+                        <Lock className="h-3.5 w-3.5" />
+                      )}
+                    </Button>
+                  ) : null}
                   {can("backup.download") && backup.status === "completed" ? (
                     <Button
                       variant="ghost"
@@ -194,18 +225,30 @@ export default function BackupsPage() {
                     />
                   ) : null}
                   {can("backup.delete") ? (
-                    <ConfirmDialog
-                      title="Delete backup"
-                      description={`Delete “${backup.name}”? The archive is removed from the node and cannot be recovered.`}
-                      confirmLabel="Delete"
-                      pending={remove.isPending}
-                      onConfirm={() => remove.mutate(backup)}
-                      trigger={
-                        <Button variant="ghost" size="icon-sm" aria-label={`Delete ${backup.name}`}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      }
-                    />
+                    backup.locked ? (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled
+                        title="Unlock this backup before deleting"
+                        aria-label={`Delete ${backup.name}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    ) : (
+                      <ConfirmDialog
+                        title="Delete backup"
+                        description={`Delete “${backup.name}”? The archive is removed from the node and cannot be recovered.`}
+                        confirmLabel="Delete"
+                        pending={remove.isPending}
+                        onConfirm={() => remove.mutate(backup)}
+                        trigger={
+                          <Button variant="ghost" size="icon-sm" aria-label={`Delete ${backup.name}`}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        }
+                      />
+                    )
                   ) : null}
                 </div>
               </div>

@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::Utc;
 use serde::Deserialize;
@@ -21,6 +21,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/admin/stats", get(stats))
         .route("/admin/users", get(list_users).post(create_user))
+        .route("/admin/users/bulk", post(bulk_users))
         .route("/admin/users/{id}", patch(update_user).delete(delete_user))
         .route("/admin/settings", get(get_settings).patch(update_settings))
         .route("/admin/audit", get(audit))
@@ -498,6 +499,219 @@ async fn delete_user(
     )
     .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct BulkUserRequest {
+    pub action: String,
+    pub ids: Vec<Uuid>,
+}
+
+/// Suspends, unsuspends, revokes sessions for or deletes several users. Rules
+/// mirror the single-user handlers: no self changes, no non-root changes to
+/// root administrators, the last root administrator stays, and owned servers
+/// block deletion. Partial failures are reported per user.
+async fn bulk_users(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    headers: HeaderMap,
+    Json(request): Json<BulkUserRequest>,
+) -> ApiResult<Json<Value>> {
+    auth.require_admin()?;
+    let action = request.action.trim().to_lowercase();
+    if !matches!(
+        action.as_str(),
+        "suspend" | "unsuspend" | "revoke_sessions" | "delete"
+    ) {
+        return Err(ApiError::validation(
+            "action must be suspend, unsuspend, revoke_sessions or delete",
+        ));
+    }
+    let mut seen = HashSet::new();
+    let ids: Vec<Uuid> = request
+        .ids
+        .into_iter()
+        .filter(|id| seen.insert(*id))
+        .collect();
+    if ids.is_empty() {
+        return Err(ApiError::validation("select at least one user"));
+    }
+    if ids.len() > 100 {
+        return Err(ApiError::validation(
+            "bulk actions are limited to 100 users per request",
+        ));
+    }
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    let mut results = Vec::new();
+    let mut succeeded = 0i64;
+    let mut failed = 0i64;
+    for target in ids {
+        let outcome: ApiResult<String> = async {
+            if target == auth.user.id {
+                return Err(ApiError::validation("cannot modify your own account"));
+            }
+            let existing = sqlx::query_as::<_, User>(
+                "select id, uuid, username, email, name_first, name_last, password_hash, is_admin,
+                        root_admin, suspended, server_limit, memory_limit_mb, disk_limit_mb, cpu_limit,
+                        created_at, updated_at
+                 from users where id = $1",
+            )
+            .bind(target)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or_else(|| ApiError::not_found("user not found"))?;
+            let username = existing.username.clone();
+            if existing.root_admin && !auth.user.root_admin {
+                return Err(ApiError::forbidden(
+                    "only a root administrator can modify root administrators",
+                ));
+            }
+            match action.as_str() {
+                "suspend" => {
+                    sqlx::query(
+                        "update users set suspended = true, updated_at = now() where id = $1",
+                    )
+                    .bind(target)
+                    .execute(&state.db)
+                    .await?;
+                    sqlx::query("delete from sessions where user_id = $1")
+                        .bind(target)
+                        .execute(&state.db)
+                        .await?;
+                    helpers::audit(
+                        &state.db,
+                        Some(&auth.user),
+                        "user.updated",
+                        "user",
+                        target,
+                        json!({ "username": &username, "suspended": true, "source": "bulk" }),
+                        &ip,
+                    )
+                    .await;
+                }
+                "unsuspend" => {
+                    sqlx::query(
+                        "update users set suspended = false, updated_at = now() where id = $1",
+                    )
+                    .bind(target)
+                    .execute(&state.db)
+                    .await?;
+                    helpers::audit(
+                        &state.db,
+                        Some(&auth.user),
+                        "user.updated",
+                        "user",
+                        target,
+                        json!({ "username": &username, "suspended": false, "source": "bulk" }),
+                        &ip,
+                    )
+                    .await;
+                }
+                "revoke_sessions" => {
+                    let revoked = sqlx::query("delete from sessions where user_id = $1")
+                        .bind(target)
+                        .execute(&state.db)
+                        .await?
+                        .rows_affected();
+                    helpers::audit(
+                        &state.db,
+                        Some(&auth.user),
+                        "user.sessions_revoked",
+                        "user",
+                        target,
+                        json!({ "username": &username, "revoked": revoked, "source": "bulk" }),
+                        &ip,
+                    )
+                    .await;
+                }
+                "delete" => {
+                    if (existing.is_admin || existing.root_admin) && !auth.user.root_admin {
+                        return Err(ApiError::forbidden(
+                            "only a root administrator can delete administrators",
+                        ));
+                    }
+                    if existing.root_admin {
+                        let roots: i64 = sqlx::query_scalar(
+                            "select count(*) from users where root_admin and id <> $1",
+                        )
+                        .bind(target)
+                        .fetch_one(&state.db)
+                        .await?;
+                        if roots == 0 {
+                            return Err(ApiError::conflict(
+                                "at least one root administrator is required",
+                            ));
+                        }
+                    }
+                    let servers: i64 =
+                        sqlx::query_scalar("select count(*) from servers where owner_id = $1")
+                            .bind(target)
+                            .fetch_one(&state.db)
+                            .await?;
+                    if servers > 0 {
+                        return Err(ApiError::conflict(format!(
+                            "user still owns {servers} server(s); transfer or delete them first"
+                        )));
+                    }
+                    sqlx::query("delete from users where id = $1")
+                        .bind(target)
+                        .execute(&state.db)
+                        .await?;
+                    helpers::audit(
+                        &state.db,
+                        Some(&auth.user),
+                        "user.deleted",
+                        "user",
+                        target,
+                        json!({ "username": &username, "source": "bulk" }),
+                        &ip,
+                    )
+                    .await;
+                }
+                _ => unreachable!(),
+            }
+            Ok(username)
+        }
+        .await;
+        match outcome {
+            Ok(username) => {
+                succeeded += 1;
+                results.push(json!({
+                    "id": target,
+                    "username": username,
+                    "ok": true,
+                    "error": ""
+                }));
+            }
+            Err(err) => {
+                failed += 1;
+                results.push(json!({ "id": target, "ok": false, "error": err.detail }));
+            }
+        }
+    }
+
+    helpers::audit(
+        &state.db,
+        Some(&auth.user),
+        "user.bulk_action",
+        "users",
+        "bulk",
+        json!({
+            "action": action,
+            "succeeded": succeeded,
+            "failed": failed
+        }),
+        &ip,
+    )
+    .await;
+
+    Ok(Json(helpers::ok(json!({
+        "action": action,
+        "results": results,
+        "succeeded": succeeded,
+        "failed": failed
+    }))))
 }
 
 async fn get_settings(State(state): State<AppState>, auth: AuthedUser) -> ApiResult<Json<Value>> {

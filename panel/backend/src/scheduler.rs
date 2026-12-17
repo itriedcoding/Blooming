@@ -87,9 +87,6 @@ async fn execute(state: &AppState, schedule: &Schedule) -> ApiResult<()> {
         return Ok(());
     }
 
-    let node = crate::routes::client::load_node(state, server.node_id).await?;
-    let client = NodeClient::new(state, node).await?;
-
     let tasks = sqlx::query_as::<_, ScheduleTask>(
         "select id, schedule_id, action, payload, time_offset, sequence
          from schedule_tasks where schedule_id = $1 order by sequence, time_offset",
@@ -101,6 +98,60 @@ async fn execute(state: &AppState, schedule: &Schedule) -> ApiResult<()> {
         return Ok(());
     }
 
+    let run_id: i64 = sqlx::query_scalar(
+        "insert into schedule_runs (schedule_id, server_id, status)
+         values ($1, $2, 'failed')
+         returning id",
+    )
+    .bind(schedule.id)
+    .bind(server.id)
+    .fetch_one(&state.db)
+    .await?;
+
+    let mut tasks_run = 0i32;
+    let outcome: ApiResult<()> = async {
+        let node = crate::routes::client::load_node(state, server.node_id).await?;
+        let client = NodeClient::new(state, node).await?;
+        run_tasks(state, &server, &client, schedule, tasks, &mut tasks_run).await
+    }
+    .await;
+    let (status, error) = match &outcome {
+        Ok(()) => ("success", String::new()),
+        Err(err) => ("failed", err.detail.chars().take(500).collect::<String>()),
+    };
+    let _ = sqlx::query(
+        "update schedule_runs
+         set status = $1, error = $2, tasks_run = $3, finished_at = now()
+         where id = $4",
+    )
+    .bind(status)
+    .bind(&error)
+    .bind(tasks_run)
+    .bind(run_id)
+    .execute(&state.db)
+    .await;
+    let _ = sqlx::query(
+        "delete from schedule_runs
+         where schedule_id = $1 and id not in (
+             select id from schedule_runs where schedule_id = $1
+             order by started_at desc, id desc limit 50
+         )",
+    )
+    .bind(schedule.id)
+    .execute(&state.db)
+    .await;
+
+    outcome
+}
+
+async fn run_tasks(
+    state: &AppState,
+    server: &Server,
+    client: &NodeClient,
+    schedule: &Schedule,
+    tasks: Vec<ScheduleTask>,
+    tasks_run: &mut i32,
+) -> ApiResult<()> {
     let mut elapsed = 0i32;
     for task in tasks {
         let wait = (task.time_offset - elapsed).max(0);
@@ -167,6 +218,7 @@ async fn execute(state: &AppState, schedule: &Schedule) -> ApiResult<()> {
             other => tracing::warn!(action = other, "unknown schedule action"),
         }
 
+        *tasks_run += 1;
         crate::helpers::activity(
             &state.db,
             server.id,

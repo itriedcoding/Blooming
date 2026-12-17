@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LifeBuoy, Send, Trash2, UserPlus } from "lucide-react";
+import { LifeBuoy, MessageSquareText, Pencil, Send, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api";
 import { formatDateTime, formatRelative } from "@/lib/utils";
@@ -8,11 +8,13 @@ import {
   adminSupportApi,
   ticketPriorityTone,
   ticketStatusTone,
+  type CannedResponse,
   type Ticket,
 } from "@/lib/features/support";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -63,6 +65,12 @@ export default function AdminSupportPage() {
   const [selected, setSelected] = useState<Ticket | null>(null);
   const [reply, setReply] = useState("");
   const [replyStatus, setReplyStatus] = useState("none");
+  const [cannedOpen, setCannedOpen] = useState(false);
+  const [cannedDraft, setCannedDraft] = useState<{ id?: string; title: string; body: string }>({
+    title: "",
+    body: "",
+  });
+  const [cannedPick, setCannedPick] = useState("none");
 
   const tickets = useQuery({
     queryKey: ["admin-tickets", page, status, priority, search],
@@ -80,6 +88,41 @@ export default function AdminSupportPage() {
     queryKey: ["admin-ticket", selected?.uuid],
     queryFn: () => adminSupportApi.ticket(selected!.uuid),
     enabled: selected !== null,
+  });
+
+  const canned = useQuery({
+    queryKey: ["admin-canned-responses"],
+    queryFn: async () => (await adminSupportApi.cannedResponses()).data,
+    enabled: cannedOpen || selected !== null,
+  });
+
+  const saveCanned = useMutation({
+    mutationFn: (draft: { id?: string; title: string; body: string }) =>
+      draft.id
+        ? adminSupportApi.updateCannedResponse(draft.id, {
+            title: draft.title.trim(),
+            body: draft.body.trim(),
+          })
+        : adminSupportApi.createCannedResponse({
+            title: draft.title.trim(),
+            body: draft.body.trim(),
+          }),
+    onSuccess: (_result, draft) => {
+      toast.success(draft.id ? "Canned reply updated" : "Canned reply created");
+      setCannedDraft({ title: "", body: "" });
+      void queryClient.invalidateQueries({ queryKey: ["admin-canned-responses"] });
+    },
+    onError: (error) => toast.error(message(error)),
+  });
+
+  const removeCanned = useMutation({
+    mutationFn: (id: string) => adminSupportApi.deleteCannedResponse(id),
+    onSuccess: (_result, id) => {
+      toast.success("Canned reply deleted");
+      setCannedDraft((current) => (current.id === id ? { title: "", body: "" } : current));
+      void queryClient.invalidateQueries({ queryKey: ["admin-canned-responses"] });
+    },
+    onError: (error) => toast.error(message(error)),
   });
 
   const invalidate = () => {
@@ -127,6 +170,7 @@ export default function AdminSupportPage() {
   const list = tickets.data?.data ?? [];
   const meta = tickets.data?.meta;
   const thread = detail.data?.data;
+  const cannedList: CannedResponse[] = canned.data ?? [];
 
   return (
     <div>
@@ -134,6 +178,18 @@ export default function AdminSupportPage() {
         eyebrow="Administration"
         title="Support tickets"
         description="Every ticket opened by a panel user, with the full reply history and assignment."
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setCannedDraft({ title: "", body: "" });
+              setCannedOpen(true);
+            }}
+          >
+            <MessageSquareText className="h-3.5 w-3.5" /> Canned replies
+          </Button>
+        }
       />
 
       <Card>
@@ -401,6 +457,29 @@ export default function AdminSupportPage() {
                         ))}
                       </SelectContent>
                     </Select>
+                    {cannedList.length > 0 ? (
+                      <Select
+                        value={cannedPick}
+                        onValueChange={(value) => {
+                          setCannedPick("none");
+                          if (value === "none") return;
+                          const picked = cannedList.find((item) => item.id === value);
+                          if (picked) setReply(picked.body);
+                        }}
+                      >
+                        <SelectTrigger className="h-8 w-44 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">Insert canned reply…</SelectItem>
+                          {cannedList.map((item) => (
+                            <SelectItem key={item.id} value={item.id}>
+                              {item.title}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : null}
                     <ConfirmDialog
                       title="Delete ticket"
                       description="Permanently delete this ticket and every reply? This cannot be undone."
@@ -426,6 +505,126 @@ export default function AdminSupportPage() {
             <span className="text-[10px] text-neutral-700">
               Replies notify the ticket owner in the panel.
             </span>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={cannedOpen}
+        onOpenChange={(open) => {
+          setCannedOpen(open);
+          if (!open) setCannedDraft({ title: "", body: "" });
+        }}
+      >
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Canned replies</DialogTitle>
+            <DialogDescription>
+              Reusable answers for common questions. Insert one into any reply and adjust it before
+              sending.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-3 rounded-md border border-neutral-900 p-3">
+              <div className="text-[10px] font-medium uppercase tracking-[0.1em] text-neutral-600">
+                {cannedDraft.id ? "Edit reply" : "New reply"}
+              </div>
+              <Input
+                value={cannedDraft.title}
+                onChange={(event) =>
+                  setCannedDraft((current) => ({ ...current, title: event.target.value }))
+                }
+                placeholder="Title (for example: Restart instructions)"
+                maxLength={80}
+                aria-label="Canned reply title"
+              />
+              <Textarea
+                value={cannedDraft.body}
+                onChange={(event) =>
+                  setCannedDraft((current) => ({ ...current, body: event.target.value }))
+                }
+                placeholder="Reply text…"
+                rows={4}
+                maxLength={8000}
+              />
+              <div className="flex justify-end gap-2">
+                {cannedDraft.id ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setCannedDraft({ title: "", body: "" })}
+                  >
+                    Cancel
+                  </Button>
+                ) : null}
+                <Button
+                  size="sm"
+                  disabled={
+                    saveCanned.isPending || !cannedDraft.title.trim() || !cannedDraft.body.trim()
+                  }
+                  onClick={() => saveCanned.mutate(cannedDraft)}
+                >
+                  {cannedDraft.id ? "Save changes" : "Create reply"}
+                </Button>
+              </div>
+            </div>
+
+            {canned.isLoading ? (
+              <LoadingTable rows={2} columns={2} />
+            ) : canned.isError ? (
+              <ErrorNotice message={message(canned.error)} />
+            ) : cannedList.length === 0 ? (
+              <div className="rounded-md border border-neutral-900 px-3 py-4 text-center text-[11.5px] text-neutral-600">
+                No canned replies yet. Create one above.
+              </div>
+            ) : (
+              <div className="divide-y divide-neutral-900 rounded-md border border-neutral-800">
+                {cannedList.map((item) => (
+                  <div key={item.id} className="flex items-start gap-3 px-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12px] font-medium text-neutral-100">{item.title}</div>
+                      <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-[11px] text-neutral-500">
+                        {item.body}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Edit ${item.title}`}
+                        onClick={() =>
+                          setCannedDraft({ id: item.id, title: item.title, body: item.body })
+                        }
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <ConfirmDialog
+                        title="Delete canned reply"
+                        description={`Delete "${item.title}"? Tickets that already used it keep their replies.`}
+                        confirmLabel="Delete"
+                        destructive
+                        pending={removeCanned.isPending}
+                        onConfirm={() => removeCanned.mutate(item.id)}
+                        trigger={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Delete ${item.title}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        }
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" size="sm" onClick={() => setCannedOpen(false)}>
+              Close
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

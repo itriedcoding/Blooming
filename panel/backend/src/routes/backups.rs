@@ -1,11 +1,13 @@
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, Response, StatusCode};
-use axum::routing::{delete, get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
+use chrono::{DateTime, Utc};
 use reqwest::Method;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::access::require_server;
@@ -14,13 +16,15 @@ use crate::daemon::NodeClient;
 use crate::error::{ApiError, ApiResult};
 use crate::helpers;
 use crate::jobs;
-use crate::models::Backup;
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/client/servers/{uuid}/backups", get(list).post(create))
-        .route("/client/servers/{uuid}/backups/{backup}", delete(remove))
+        .route(
+            "/client/servers/{uuid}/backups/{backup}",
+            patch(toggle_lock).delete(remove),
+        )
         .route(
             "/client/servers/{uuid}/backups/{backup}/restore",
             post(restore),
@@ -31,14 +35,29 @@ pub fn routes() -> Router<AppState> {
         )
 }
 
+#[derive(Debug, Clone, Serialize, FromRow)]
+struct BackupRow {
+    id: Uuid,
+    uuid: Uuid,
+    server_id: Uuid,
+    name: String,
+    bytes: i64,
+    checksum: String,
+    status: String,
+    error: String,
+    created_at: DateTime<Utc>,
+    completed_at: Option<DateTime<Utc>>,
+    locked: bool,
+}
+
 async fn list(
     State(state): State<AppState>,
     auth: AuthedUser,
     Path(uuid): Path<String>,
 ) -> ApiResult<Json<Value>> {
     let access = require_server(&state, &auth.user, &uuid, Some("backup.read")).await?;
-    let backups = sqlx::query_as::<_, Backup>(
-        "select id, uuid, server_id, name, bytes, checksum, status, error, created_at, completed_at
+    let backups = sqlx::query_as::<_, BackupRow>(
+        "select id, uuid, server_id, name, bytes, checksum, status, error, created_at, completed_at, locked
          from backups where server_id = $1 and status <> 'deleted'
          order by created_at desc",
     )
@@ -89,10 +108,10 @@ async fn create(
     .fetch_one(&state.db)
     .await?;
 
-    let backup = sqlx::query_as::<_, Backup>(
+    let backup = sqlx::query_as::<_, BackupRow>(
         "insert into backups (server_id, name, status)
          values ($1, $2, 'pending')
-         returning id, uuid, server_id, name, bytes, checksum, status, error, created_at, completed_at",
+         returning id, uuid, server_id, name, bytes, checksum, status, error, created_at, completed_at, locked",
     )
     .bind(access.server.id)
     .bind(&name)
@@ -124,10 +143,10 @@ async fn create(
     Ok((StatusCode::ACCEPTED, Json(helpers::ok(backup))))
 }
 
-async fn backup_for(state: &AppState, server_id: Uuid, backup: &str) -> ApiResult<Backup> {
+async fn backup_for(state: &AppState, server_id: Uuid, backup: &str) -> ApiResult<BackupRow> {
     let backup = Uuid::parse_str(backup).map_err(|_| ApiError::not_found("backup not found"))?;
-    sqlx::query_as::<_, Backup>(
-        "select id, uuid, server_id, name, bytes, checksum, status, error, created_at, completed_at
+    sqlx::query_as::<_, BackupRow>(
+        "select id, uuid, server_id, name, bytes, checksum, status, error, created_at, completed_at, locked
          from backups where uuid = $1 and server_id = $2 and status <> 'deleted'",
     )
     .bind(backup)
@@ -135,6 +154,46 @@ async fn backup_for(state: &AppState, server_id: Uuid, backup: &str) -> ApiResul
     .fetch_optional(&state.db)
     .await?
     .ok_or_else(|| ApiError::not_found("backup not found"))
+}
+
+#[derive(Deserialize)]
+pub struct LockRequest {
+    pub locked: bool,
+}
+
+async fn toggle_lock(
+    State(state): State<AppState>,
+    auth: AuthedUser,
+    Path((uuid, backup)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(request): Json<LockRequest>,
+) -> ApiResult<Json<Value>> {
+    let access = require_server(&state, &auth.user, &uuid, Some("backup.delete")).await?;
+    let existing = backup_for(&state, access.server.id, &backup).await?;
+    let updated = sqlx::query_as::<_, BackupRow>(
+        "update backups set locked = $1 where id = $2
+         returning id, uuid, server_id, name, bytes, checksum, status, error, created_at, completed_at, locked",
+    )
+    .bind(request.locked)
+    .bind(existing.id)
+    .fetch_one(&state.db)
+    .await?;
+
+    let ip = helpers::client_ip(&headers, state.cfg.trust_proxy);
+    helpers::activity(
+        &state.db,
+        access.server.id,
+        Some(auth.user.id),
+        if updated.locked {
+            "backup:locked"
+        } else {
+            "backup:unlocked"
+        },
+        json!({ "backup": updated.uuid, "name": updated.name }),
+        &ip,
+    )
+    .await;
+    Ok(Json(helpers::ok(updated)))
 }
 
 async fn remove(
@@ -145,6 +204,11 @@ async fn remove(
 ) -> ApiResult<StatusCode> {
     let access = require_server(&state, &auth.user, &uuid, Some("backup.delete")).await?;
     let backup = backup_for(&state, access.server.id, &backup).await?;
+    if backup.locked {
+        return Err(ApiError::conflict(
+            "backup is locked; unlock it before deleting",
+        ));
+    }
     let node = super::client::load_node(&state, access.server.node_id).await?;
     let client = NodeClient::new(&state, node).await?;
     if let Err(err) = client.delete_backup(access.server.uuid, backup.uuid).await {
